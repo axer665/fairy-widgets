@@ -42,7 +42,18 @@ export default defineNuxtConfig({
                   : 80,
           }
         : undefined,
-      watch: dockerDev ? { usePolling: true, interval: 300 } : undefined,
+      watch: dockerDev
+        ? {
+            usePolling: true,
+            interval: 1000,
+            ignored: [
+              "**/node_modules/**",
+              "**/.git/**",
+              "**/.nuxt/**",
+              "**/.output/**",
+            ],
+          }
+        : undefined,
     },
   },
   runtimeConfig: {
