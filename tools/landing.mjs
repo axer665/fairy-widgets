@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 const source = "design/landing", publicDir = "fe-client/public/landing";
 const side = 1536, anchor = [768,576];
 const sheetIds = {
-  b1:[1,2], b2:[3,4], b3:[5,6,7], b4:[null,9], b4a:[8], b5:[10,11],
+  b1:[1,2], b2:[3,4], b3a:[5], b3b:[6], b3c:[7], b4:[null,9], b4a:[8], b5:[10,11],
   w1:[1,2,3,4], w2:[5,6,7,8], w3:[9,10,11,12],
   w4:[13,14,15,16], w5:[17,18,19,20]
 };
