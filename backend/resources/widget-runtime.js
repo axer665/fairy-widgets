@@ -19,12 +19,9 @@
   var AUTO_STANDARD_WELCOME = {{AUTO_STANDARD}};
   var STANDARD_EVENT_KEY = "_standard";
   var WAIT_BEFORE_FLY_MS = 10000;
-  var SPRITE_URL = API + "/widget/fairy-sprite.png";
+  var ASSETS = API + "/widget/fairies/";
   var FRAME_W = 128;
-  var FRAME_H = 106;
-  var FRAME_COUNT = 8;
-  var SPRITE_W = 1024;
-  var SPRITE_H = 106;
+  var FRAME_H = 128;
   var WIDGET_W = 180;
   var WIDGET_H = 170;
   var FLY_FROM_RIGHT_OVERFLOW = 320;
@@ -123,27 +120,26 @@
     return { type: "text", phrase: phrase };
   }
 
-  function createFairyHost(spriteOk){
+  function createFairyHost(layers){
     var host = document.createElement("div");
     host.setAttribute("data-widget", "ok");
     host.style.cssText =
       "position:fixed;right:auto;bottom:auto;z-index:2147483647;width:" + WIDGET_W + "px;height:" + WIDGET_H + "px;" +
       "pointer-events:none;opacity:1;transition:none;will-change:left,top;";
     var fairy = document.createElement("div");
-    var fairyBg = "background:transparent url('" + SPRITE_URL + "') no-repeat;background-size:" +
-      SPRITE_W + "px " + SPRITE_H + "px;background-position:0 0;";
-    var fairyFallback = "background:#6b3a82 linear-gradient(180deg,#9b6fb8,#4a2d5c);border-radius:12px;";
     fairy.style.cssText =
       "position:absolute;right:16px;bottom:0;width:" + FRAME_W + "px;height:" + FRAME_H + "px;" +
-      "transform:scaleX(1);transform-origin:50% 100%;" + (spriteOk ? fairyBg : fairyFallback);
+      "transform:scaleX(1);transform-origin:50% 100%;background-repeat:no-repeat;";
+    fairy.style.backgroundImage = "url('" + layers.body + "'),url('" + layers.wings + "')";
+    fairy.style.backgroundSize = "100% 100%,600% 100%";
     host.appendChild(fairy);
     document.body.appendChild(host);
     var frame = 0, spriteTimer = null;
-    if (spriteOk) {
+    if (!window.matchMedia || !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       spriteTimer = setInterval(function(){
-        frame = (frame + 1) % FRAME_COUNT;
-        fairy.style.backgroundPosition = (-frame * FRAME_W) + "px 0";
-      }, 85);
+        frame = (frame + 1) % 10;
+        fairy.style.backgroundPosition = "0 0," + (-Math.min(frame, 10-frame) * FRAME_W) + "px 0";
+      }, 55);
     }
     function setHostXY(x, y, animate){
       if (animate) {
@@ -174,13 +170,13 @@
     }};
   }
 
-  function runTextAction(action, spriteOk, introMs, executionId, landPos){
+  function runTextAction(action, layers, introMs, executionId, landPos){
     var phrase = String(action.phrase || "");
-    var ctx = createFairyHost(spriteOk);
+    var ctx = createFairyHost(layers);
     var bubble = document.createElement("div");
     bubble.textContent = phrase;
     bubble.style.cssText =
-      "position:absolute;right:30px;bottom:108px;max-width:200px;padding:8px 10px;" +
+      "position:absolute;right:30px;bottom:130px;max-width:200px;padding:8px 10px;" +
       "background:#fff;color:#111;border-radius:10px;font:13px/1.35 system-ui,sans-serif;" +
       "box-shadow:0 8px 24px rgba(0,0,0,.2);opacity:0;transform:translateY(4px);transition:opacity .25s,transform .25s;word-wrap:break-word;";
     ctx.host.appendChild(bubble);
@@ -199,12 +195,12 @@
     }, introMs || 0);
   }
 
-  function runSurveyAction(action, spriteOk, introMs, executionId, landPos){
+  function runSurveyAction(action, layers, introMs, executionId, landPos){
     var title = String(action.survey_title || "");
-    var ctx = createFairyHost(spriteOk);
+    var ctx = createFairyHost(layers);
     var panel = document.createElement("div");
     panel.style.cssText =
-      "position:absolute;right:24px;bottom:100px;max-width:220px;padding:10px 12px;" +
+      "position:absolute;right:24px;bottom:130px;max-width:220px;padding:10px 12px;" +
       "background:#fff;color:#111;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.2);" +
       "font:13px/1.35 system-ui,sans-serif;pointer-events:auto;opacity:0;transform:translateY(4px);transition:opacity .25s,transform .25s;";
     var h = document.createElement("p");
@@ -298,16 +294,16 @@
     }, introMs || 0);
   }
 
-  function runVideoAction(action, spriteOk, introMs, executionId, landPos){
+  function runVideoAction(action, layers, introMs, executionId, landPos){
     var videoUrl = String(action.video_url || "");
     if (!videoUrl) { completeExecution(executionId); return; }
     var linkUrl = action.video_link_url ? String(action.video_link_url) : "";
     var leaveMode = String(action.leave_mode || "video_end") === "timer" ? "timer" : "video_end";
     var leaveTimerMs = parseInt(action.leave_timer_ms, 10) || 0;
-    var ctx = createFairyHost(spriteOk);
+    var ctx = createFairyHost(layers);
     var panel = document.createElement("div");
     panel.style.cssText =
-      "position:absolute;right:20px;bottom:96px;width:200px;padding:8px;" +
+      "position:absolute;right:20px;bottom:130px;width:200px;padding:8px;" +
       "background:#111;color:#fff;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.35);" +
       "pointer-events:auto;opacity:0;transform:translateY(4px);transition:opacity .25s,transform .25s;";
     var video = document.createElement("video");
@@ -391,11 +387,11 @@
     }, introMs || 0);
   }
 
-  function runFairyAction(action, spriteOk, introMs, executionId, landPos){
+  function runFairyAction(action, layers, introMs, executionId, landPos){
     var t = String(action.type || "text");
-    if (t === "survey") return runSurveyAction(action, spriteOk, introMs, executionId, landPos);
-    if (t === "video") return runVideoAction(action, spriteOk, introMs, executionId, landPos);
-    return runTextAction(action, spriteOk, introMs, executionId, landPos);
+    if (t === "survey") return runSurveyAction(action, layers, introMs, executionId, landPos);
+    if (t === "video") return runVideoAction(action, layers, introMs, executionId, landPos);
+    return runTextAction(action, layers, introMs, executionId, landPos);
   }
 
   function beginAndPlay(body, onFail){
@@ -414,9 +410,17 @@
         if (action.type === "survey" && !String(action.survey_title || "")) throw new Error();
         if (action.type === "video" && !String(action.video_url || "")) throw new Error();
         rememberPendingExecution(eid);
-        preloadImage(SPRITE_URL, function(ok){
-          runFairyAction(action, ok, 0, eid, data.position || null);
-        });
+        var look = data.fairy || {};
+        var layers = {
+          body: ASSETS + "body-" + (look.body_key || "normal-1") + ".webp",
+          wings: ASSETS + "wings-" + (look.wings_key || "normal-1") + ".webp"
+        };
+        var remaining = 2;
+        function ready(){
+          if (--remaining === 0) runFairyAction(action, layers, 0, eid, data.position || null);
+        }
+        preloadImage(layers.body, ready);
+        preloadImage(layers.wings, ready);
       })
       .catch(function(){ if (onFail) onFail(); });
   }
@@ -437,12 +441,10 @@
     if (window.myLittleFairyWidget) return;
     window.myLittleFairyWidget = { show: show, version: "{{VERSION}}" };
     if (AUTO_STANDARD_WELCOME) {
-      preloadImage(SPRITE_URL, function(){
-        autoTimer = setTimeout(function(){
-          autoTimer = null;
-          beginAndPlay({ token: TOKEN, event_key: STANDARD_EVENT_KEY, session_key: SESSION_KEY, page_url: pageUrl() }, function(){});
-        }, WAIT_BEFORE_FLY_MS);
-      });
+      autoTimer = setTimeout(function(){
+        autoTimer = null;
+        beginAndPlay({ token: TOKEN, event_key: STANDARD_EVENT_KEY, session_key: SESSION_KEY, page_url: pageUrl() }, function(){});
+      }, WAIT_BEFORE_FLY_MS);
     }
   }
   boot();

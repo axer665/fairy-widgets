@@ -34,7 +34,7 @@ final class FairyController
         $stdCol = $stdSt->fetchColumn();
         $stdEventId = $stdCol !== false ? (int) $stdCol : 0;
         $st = $pdo->prepare(
-            'SELECT id, application_id, name, created_at FROM widget_fairies WHERE application_id = ? ORDER BY id ASC',
+            'SELECT id, application_id, name, body_key, wings_key, created_at FROM widget_fairies WHERE application_id = ? ORDER BY id ASC',
         );
         $st->execute([$appId]);
         $rows = $st->fetchAll(PDO::FETCH_ASSOC);
@@ -52,6 +52,22 @@ final class FairyController
         }
         unset($r);
         return Response::json(['fairies' => $rows]);
+    }
+
+    private function validateAppearance(mixed $body, mixed $wings, bool $paid): ?Response
+    {
+        if (!is_string($body) || !preg_match('/^(normal-[1-7]|perfect-[1-4])$/D', $body)
+            || !is_string($wings) || !preg_match('/^(normal-([1-9]|1[0-4])|perfect-[1-6])$/D', $wings)) {
+            return Response::json(['error' => 'validation', 'message' => 'Неизвестный образ или крылья'], 422);
+        }
+        $perfect = str_starts_with($body, 'perfect-');
+        if (!$paid && ($perfect || str_starts_with($wings, 'perfect-'))) {
+            return Response::json(['error' => 'plan', 'message' => 'На бесплатном тарифе доступны только варианты Normal'], 403);
+        }
+        if (!$perfect && str_starts_with($wings, 'perfect-')) {
+            return Response::json(['error' => 'validation', 'message' => 'Крылья Perfect подходят только феям Perfect'], 422);
+        }
+        return null;
     }
 
     public function create(Request $request): Response
@@ -81,17 +97,49 @@ final class FairyController
         if ($wt === false || $wt === null || $wt === '') {
             return Response::json(['error' => 'invalid_state', 'message' => 'Нет токена заявки'], 409);
         }
-        $pdo->prepare(
-            'INSERT INTO widget_fairies (application_id, name, standard_behavior) VALUES (?,?,0)',
-        )->execute([$appId, $name]);
-        $fairyId = (int) $pdo->lastInsertId();
-        $pdo->prepare(
-            'INSERT IGNORE INTO fairy_events (fairy_id, widget_event_id)
-             SELECT ?, id FROM widget_events WHERE application_id = ?',
-        )->execute([$fairyId, $appId]);
+        $body = $b['body_key'] ?? 'normal-1';
+        $wings = $b['wings_key'] ?? 'normal-1';
+        $pdo->beginTransaction();
+        try {
+            // Serialize creates across all sites belonging to the same account.
+            $plan = $pdo->prepare('SELECT fairy_plan FROM users WHERE id = ? FOR UPDATE');
+            $plan->execute([$uid]);
+            $paid = $plan->fetchColumn() === 'paid';
+            if ($error = $this->validateAppearance($body, $wings, $paid)) {
+                $pdo->rollBack();
+                return $error;
+            }
+            if (!$paid) {
+                $exists = $pdo->prepare(
+                    'SELECT 1 FROM widget_fairies f JOIN widget_applications a ON a.id = f.application_id
+                     WHERE a.user_id = ? LIMIT 1',
+                );
+                $exists->execute([$uid]);
+                if ($exists->fetchColumn()) {
+                    $pdo->rollBack();
+                    return Response::json(['error' => 'limit', 'message' => 'На бесплатном тарифе доступна одна фея на аккаунт'], 409);
+                }
+            }
+            $pdo->prepare(
+                'INSERT INTO widget_fairies (application_id, name, body_key, wings_key) VALUES (?,?,?,?)',
+            )->execute([$appId, $name, $body, $wings]);
+            $fairyId = (int) $pdo->lastInsertId();
+            $pdo->prepare(
+                'INSERT IGNORE INTO fairy_events (fairy_id, widget_event_id)
+                 SELECT ?, id FROM widget_events WHERE application_id = ?',
+            )->execute([$fairyId, $appId]);
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
         return Response::json([
             'id' => $fairyId,
             'name' => $name,
+            'body_key' => $body,
+            'wings_key' => $wings,
         ], 201);
     }
 
@@ -119,6 +167,17 @@ final class FairyController
             if (mb_strlen($name) > 128) {
                 return Response::json(['error' => 'validation'], 422);
             }
+        }
+        $appearance = array_key_exists('body_key', $b) || array_key_exists('wings_key', $b);
+        if ($appearance) {
+            $body = $b['body_key'] ?? null;
+            $wings = $b['wings_key'] ?? null;
+            if ($error = $this->validateAppearance($body, $wings, $fairy['fairy_plan'] === 'paid')) {
+                return $error;
+            }
+            $pdo->prepare('UPDATE widget_fairies SET name = COALESCE(?, name), body_key = ?, wings_key = ? WHERE id = ?')
+                ->execute([$name ?? null, $body, $wings, $id]);
+        } elseif (isset($name)) {
             $pdo->prepare('UPDATE widget_fairies SET name = ? WHERE id = ?')->execute([$name, $id]);
         }
         if (array_key_exists('standard_behavior', $b)) {
@@ -168,7 +227,7 @@ final class FairyController
         $stdCol = $stdSt->fetchColumn();
         $stdEventId = $stdCol !== false ? (int) $stdCol : 0;
         $st = $pdo->prepare(
-            'SELECT id, name FROM widget_fairies WHERE id = ? LIMIT 1',
+            'SELECT id, name, body_key, wings_key FROM widget_fairies WHERE id = ? LIMIT 1',
         );
         $st->execute([$id]);
         $row = $st->fetch(PDO::FETCH_ASSOC);
@@ -182,6 +241,8 @@ final class FairyController
             'ok' => true,
             'id' => (int) $row['id'],
             'name' => $row['name'],
+            'body_key' => $row['body_key'],
+            'wings_key' => $row['wings_key'],
             'standard_behavior' => $hasStd,
         ]);
     }
@@ -302,8 +363,9 @@ final class FairyController
     private function fairyOwnedByUser(int $fairyId, int $userId): ?array
     {
         $st = $this->db->pdo()->prepare(
-            'SELECT f.id, f.application_id FROM widget_fairies f
+            'SELECT f.id, f.application_id, u.fairy_plan FROM widget_fairies f
              INNER JOIN widget_applications a ON a.id = f.application_id
+             INNER JOIN users u ON u.id = a.user_id
              WHERE f.id = ? AND a.user_id = ? LIMIT 1',
         );
         $st->execute([$fairyId, $userId]);

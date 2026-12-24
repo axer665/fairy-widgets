@@ -104,15 +104,7 @@
           </div>
 
           <div v-for="f in a.fairies" :key="f.id" class="fairy-block panel-block">
-            <div class="fairy-head">
-              <input
-                v-model="f.name"
-                class="fairy-name-input"
-                type="text"
-                maxlength="128"
-                @blur="saveFairyName(f)"
-              />
-            </div>
+            <FairyEditor :app-id="a.id" :paid="paid" :fairy="f" @updated="Object.assign(f, $event)" />
             <div v-if="a.events?.length" class="assign">
               <p class="muted small">События для этой феи (можно несколько):</p>
               <ul class="chk-list">
@@ -141,18 +133,16 @@
             <p v-else class="muted small">Сначала добавьте события во вкладке «События», затем назначьте их феям.</p>
           </div>
 
-          <button
-            v-if="a.fairies.length > 0"
-            type="button"
-            class="btn sm secondary"
-            :disabled="fairyCreatePending[a.id]"
-            @click="addFairy(a)"
-          >
-            Добавить фею
-          </button>
-
-          <p v-if="a.fairies.length === 0" class="muted small panel-block">
-            Ожидайте одобрения модератором — появится первая фея.
+          <div v-if="!hasFairy || paid" class="panel-block">
+            <FairyEditor v-if="!a.fairies.length || creating[a.id]" :app-id="a.id" :paid="paid"
+              @created="finishCreation(a.id)" />
+            <button v-if="a.fairies.length" type="button" class="btn secondary"
+              @click="creating[a.id] = !creating[a.id]">
+              {{ creating[a.id] ? "Отмена" : "Добавить фею" }}
+            </button>
+          </div>
+          <p v-else-if="!a.fairies.length" class="muted small">
+            На бесплатном тарифе доступна одна фея. Она уже создана для другого сайта.
           </p>
           </div>
 
@@ -587,7 +577,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 
 definePageMeta({
   middleware: "auth",
@@ -667,6 +657,8 @@ type EventFormState = {
 };
 
 type FairyRow = {
+  body_key: string;
+  wings_key: string;
   id: number;
   name: string;
   assigned_event_ids: number[];
@@ -719,7 +711,9 @@ function defaultEventPosition(): EventLandPosition {
 }
 const eventPending = ref<Record<number, boolean>>({});
 const assignPending = ref<Record<number, boolean>>({});
-const fairyCreatePending = ref<Record<number, boolean>>({});
+const creating = ref<Record<number, boolean>>({});
+const paid = ref(false);
+const hasFairy = computed(() => apps.value.some(a => a.fairies?.length));
 const eventSelection = ref<Record<number, number[]>>({});
 const failureRows = ref<Record<number, FailureRow[]>>({});
 const appTabs = ref<Record<number, AppTabId>>({});
@@ -1261,7 +1255,8 @@ async function loadFailures(appId: number) {
 async function load() {
   loadError.value = "";
   try {
-    const res = await api<{ applications: AppRow[] }>("/api/applications", { method: "GET" });
+    const res = await api<{ applications: AppRow[]; fairy_plan: string }>("/api/applications", { method: "GET" });
+    paid.value = res.fairy_plan === "paid";
     apps.value = res.applications;
     for (const a of apps.value) {
       ensureEventForm(a.id);
@@ -1293,19 +1288,6 @@ async function load() {
   }
 }
 
-async function saveFairyName(f: FairyRow) {
-  const name = f.name.trim() || "Фея";
-  f.name = name;
-  try {
-    await api(`/api/fairies/${f.id}`, {
-      method: "PUT",
-      body: JSON.stringify({ name }),
-    });
-  } catch {
-    /* ignore */
-  }
-}
-
 async function saveAssignments(_a: AppRow, f: FairyRow) {
   assignPending.value[f.id] = true;
   const ids = [...(eventSelection.value[f.id] ?? [])];
@@ -1323,19 +1305,9 @@ async function saveAssignments(_a: AppRow, f: FairyRow) {
   }
 }
 
-async function addFairy(a: AppRow) {
-  fairyCreatePending.value[a.id] = true;
-  try {
-    await api(`/api/applications/${a.id}/fairies`, {
-      method: "POST",
-      body: JSON.stringify({ name: `Фея ${a.fairies.length + 1}` }),
-    });
-    await load();
-  } catch {
-    /* */
-  } finally {
-    fairyCreatePending.value[a.id] = false;
-  }
+async function finishCreation(id: number) {
+  creating.value[id] = false;
+  await load();
 }
 
 async function addEvent(a: AppRow) {
@@ -1742,19 +1714,6 @@ input {
 }
 .fairy-block {
   margin-top: 12px;
-}
-.fairy-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 10px;
-}
-.fairy-name-input {
-  flex: 1 1 160px;
-  max-width: 280px;
-  padding: 8px 10px;
-  font-weight: 600;
 }
 .embed pre {
   background: #0f1115;

@@ -56,9 +56,6 @@ final class ModeratorController
         );
         $up->execute(['approved', $token, $id]);
         $pdo->prepare(
-            'INSERT INTO widget_fairies (application_id, name, standard_behavior) VALUES (?,?,0)',
-        )->execute([$id, 'Фея']);
-        $pdo->prepare(
             'INSERT INTO widget_text_widgets (application_id, name, body) VALUES (?,?,?)',
         )->execute([$id, 'Приветствие', 'Привет! Я фея виджета.']);
         $twId = (int) $pdo->lastInsertId();

@@ -47,7 +47,7 @@ final class ApplicationController
             $stdCol = $stdSt->fetchColumn();
             $stdEventId = $stdCol !== false ? (int) $stdCol : 0;
             $fst = $pdo->prepare(
-                'SELECT id, name FROM widget_fairies WHERE application_id = ? ORDER BY id ASC',
+                'SELECT id, name, body_key, wings_key FROM widget_fairies WHERE application_id = ? ORDER BY id ASC',
             );
             $fst->execute([$appId]);
             $frows = $fst->fetchAll(PDO::FETCH_ASSOC);
@@ -61,6 +61,8 @@ final class ApplicationController
                 $r['fairies'][] = [
                     'id' => $fid,
                     'name' => $fr['name'],
+                    'body_key' => $fr['body_key'],
+                    'wings_key' => $fr['wings_key'],
                     'standard_behavior' => $stdEventId > 0 && in_array($stdEventId, $assigned, true),
                     'assigned_event_ids' => $assigned,
                 ];
@@ -68,7 +70,9 @@ final class ApplicationController
         }
         unset($r);
 
-        return Response::json(['applications' => $rows]);
+        $plan = $pdo->prepare('SELECT fairy_plan FROM users WHERE id = ?');
+        $plan->execute([$uid]);
+        return Response::json(['applications' => $rows, 'fairy_plan' => $plan->fetchColumn()]);
     }
 
     public function create(Request $request): Response

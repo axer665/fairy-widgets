@@ -560,10 +560,11 @@ final class WidgetController
                     $fairyId = (int) $fidRaw;
                     $this->releaseStaleExecution($pdo, $fairyId);
                     $fst = $pdo->prepare(
-                        'SELECT id FROM widget_fairies WHERE id = ? FOR UPDATE',
+                        'SELECT body_key, wings_key FROM widget_fairies WHERE id = ? FOR UPDATE',
                     );
                     $fst->execute([$fairyId]);
-                    if (!$fst->fetch(PDO::FETCH_ASSOC)) {
+                    $appearance = $fst->fetch(PDO::FETCH_ASSOC);
+                    if (!$appearance) {
                         continue;
                     }
                     $busy = $pdo->prepare(
@@ -593,6 +594,7 @@ final class WidgetController
                     return Response::json([
                         'execution_id' => $execId,
                         'position' => $landPosition,
+                        'fairy' => $appearance,
                         'action' => $action,
                     ]);
                 }
@@ -881,7 +883,7 @@ final class WidgetController
             '{{API}}' => addslashes($apiBase),
             '{{TOKEN}}' => addslashes($widgetToken),
             '{{AUTO_STANDARD}}' => $autoStandardWelcome ? 'true' : 'false',
-            '{{VERSION}}' => '11',
+            '{{VERSION}}' => '12',
         ];
 
         return str_replace(array_keys($replacements), array_values($replacements), $js);

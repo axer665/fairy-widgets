@@ -1,5 +1,6 @@
 CREATE TABLE users (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  fairy_plan ENUM('free','paid') NOT NULL DEFAULT 'free',
   login VARCHAR(64) NOT NULL UNIQUE,
   email VARCHAR(255) NOT NULL UNIQUE,
   password_hash VARCHAR(255) NOT NULL,
@@ -24,6 +25,8 @@ CREATE TABLE widget_fairies (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   application_id INT UNSIGNED NOT NULL,
   name VARCHAR(128) NOT NULL DEFAULT 'Фея',
+  body_key VARCHAR(32) NOT NULL DEFAULT 'normal-1',
+  wings_key VARCHAR(32) NOT NULL DEFAULT 'normal-1',
   standard_behavior TINYINT(1) NOT NULL DEFAULT 0,
   current_execution_id BIGINT UNSIGNED NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
