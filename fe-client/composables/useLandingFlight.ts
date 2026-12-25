@@ -91,6 +91,7 @@ export function useLandingFlight(stage: Ref<HTMLElement | undefined>, flight: Re
     if (!el || !stage.value) return;
     if (motion.matches) {
       speak();
+      stops[1]?.marker?.classList.remove("reached");
       previous = undefined;
       dust.value?.replaceChildren();
       el.style.removeProperty("transform");
@@ -101,13 +102,21 @@ export function useLandingFlight(stage: Ref<HTMLElement | undefined>, flight: Re
     const origin = stops[0];
     // Land at a real gap beside the active content even when scrolling stops mid-flight.
     const scroll = window.scrollY;
+    const firstStop = stops[1];
+    // Let the fairy stay with the gift until it approaches the top of the viewport.
     const goal = scroll <= origin.scroll ? origin.scroll :
+      firstStop && firstStop.y - scroll > innerHeight * .13 ? firstStop.scroll :
       stops.slice(1).reduce((best, point) =>
         Math.abs(point.scroll - scroll) < Math.abs(best - scroll) ? point.scroll : best, stops[1].scroll);
     const dt = previousTime ? Math.min(time - previousTime, 24) : 16;
     previousTime = time;
     current = clamp(current, origin.scroll, stops[stops.length - 1].scroll);
     current += (goal - current) * (1 - Math.exp(-dt / 165));
+    // Keep the gift open past the first stop, even if a fast scroll skips its speech.
+    if (firstStop && (goal === origin.scroll ||
+        (current >= firstStop.scroll - 14 && firstStop.y - scroll < innerHeight * .74))) {
+      firstStop.marker?.classList.toggle("reached", goal !== origin.scroll);
+    }
     if (Math.abs(goal - current) < 1.5) current = goal;
     else schedule();
 

@@ -2,7 +2,30 @@
 import { computed, ref, watch } from "vue";
 
 definePageMeta({ layout: false });
-useHead({ title: "MyLittleFairy — интерактивные феи для сайта" });
+const site = new URL("/", useRuntimeConfig().public.siteUrl).href;
+const title = "Фея для сайта — виджет для опросов и акций | MyLittleFairy";
+const description = "Добавьте фею на сайт бесплатно. Рассказывайте об акциях, проводите опросы и показывайте видео. В кабинете отслеживайте показы, ответы и переходы по ссылкам.";
+const preview = site + "landing/social.jpg";
+useSeoMeta({
+  title, description,
+  ogType: "website", ogLocale: "ru_RU", ogSiteName: "MyLittleFairy",
+  ogTitle: title, ogDescription: description, ogUrl: site,
+  ogImage: preview, ogImageWidth: 1200, ogImageHeight: 630,
+  ogImageAlt: "Фея MyLittleFairy в изумрудном платье с фиолетовыми крыльями",
+  twitterCard: "summary_large_image", twitterTitle: title,
+  twitterDescription: description, twitterImage: preview,
+});
+useHead({
+  htmlAttrs: { lang: "ru" },
+  link: [{ rel: "canonical", href: site }],
+  script: [{
+    type: "application/ld+json",
+    textContent: JSON.stringify({
+      "@context": "https://schema.org", "@type": "WebSite",
+      name: "MyLittleFairy", url: site, inLanguage: "ru", description,
+    }),
+  }],
+});
 const { $store: store } = useNuxtApp();
 const loggedIn = computed(() => Boolean(store.state.token));
 const faces = ["Слива","Изумруд","Киноварь","Индиго","Бирюза","Оникс","Рубин","Аметист","Малахит","Гранат","Сапфир"];
@@ -93,11 +116,11 @@ function choose(type: string, id: number) {
         <NuxtLink class="login" :to="loggedIn ? '/cabinet' : '/login'">{{ loggedIn ? 'Мои заявки' : 'Войти' }}</NuxtLink>
       </ClientOnly>
     </header>
-    <main>
+    <LandingDetails>
     <div class="hero" @pointermove="moveAway" @pointerleave="resetPosition" @pointercancel="resetPosition">
       <div class="copy">
         <h1>Добавьте <em>магии</em><br />своему бизнесу</h1>
-        <p>Проводите опросы, рассказывайте об акциях, показывайте видео. Узнавайте, что действительно интересует ваших посетителей.</p>
+        <p>Проводите опросы на сайте, рассказывайте об акциях и показывайте видео. Узнавайте, что действительно интересует ваших посетителей.</p>
         <div class="actions">
         <ClientOnly>
           <NuxtLink class="start" :to="loggedIn ? '/cabinet' : '/register'">
@@ -111,7 +134,7 @@ function choose(type: string, id: number) {
       <div ref="stage" class="stage">
         <div class="orbit"></div>
         <div ref="flight" class="flight">
-          <div ref="model" class="model" :class="{ ready: sprite }" role="img" :aria-label="faces[face-1] + ', крылья ' + wings[wing-1]">
+          <div ref="model" class="model" :class="{ ready: sprite }" role="img" :aria-label="'Фея ' + faces[face-1] + ', крылья ' + wings[wing-1]">
             <div class="portrait">
               <img class="wings" :src="asset('wings', wing)" alt="" fetchpriority="high" />
               <img :src="asset('body', face)" alt="" fetchpriority="high" />
@@ -120,11 +143,12 @@ function choose(type: string, id: number) {
           </div>
         </div>
       </div>
-      <section aria-label="Примерка образов">
+      <section aria-labelledby="picker-heading">
+        <h2 id="picker-heading" class="visually-hidden">Примерка образов</h2>
         <div v-for="row in rows" :key="row.type" class="picker" role="group" :aria-label="row.title">
           <div class="label">{{ row.title }} <small>{{ row.names[row.selected-1] }}</small></div>
           <div class="choices">
-            <button v-for="(name, i) of row.names" :key="name" :aria-label="name"
+            <button v-for="(name, i) of row.names" :key="name" type="button"
               :aria-pressed="row.selected === i+1" :title="name + (i >= (row.type === 'body' ? 7 : 14) ? ' · Perfect' : ' · Normal')"
               :class="{ premium: i >= (row.type === 'body' ? 7 : 14) }"
               :disabled="row.type === 'wings' && i >= 14 && face <= 7"
@@ -136,13 +160,13 @@ function choose(type: string, id: number) {
         <small aria-live="polite">{{ face > 7 ? "Примерка Perfect · бесплатно доступны образы Normal" : "Normal · бесплатно. Для крыльев Perfect выберите образ Perfect." }}</small>
       </section>
     </div>
-    <LandingDetails />
-    </main>
+    </LandingDetails>
   </div>
 </template>
 
 <style scoped>
 :global(body:has(.night)) { margin:0 }
+.visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; margin:0 }
 @media (prefers-reduced-motion:no-preference) {
   :global(html:has(.night)) { scroll-behavior:smooth }
 }

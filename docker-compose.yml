@@ -95,6 +95,7 @@ services:
     environment:
       NODE_OPTIONS: "--max-old-space-size=2048"
       NUXT_PUBLIC_API_BASE: ""
+      NUXT_PUBLIC_SITE_URL: ${PUBLIC_BASE_URL:-https://my-little-fairy.ru}
       # HMR через bind-mount в Docker (особенно Mac/Windows)
       NUXT_DOCKER_DEV: "1"
       # Публичный URL (должен совпадать с тем, как открываете сайт, и с TLS)

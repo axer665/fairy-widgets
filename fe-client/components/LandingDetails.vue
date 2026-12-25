@@ -16,7 +16,7 @@ const steps = [
   ["Вставьте код", "Скопируйте скрипт из кабинета на сайт. Откройте страницу и проверьте, как фея встречает гостей.", "Вставьте скрипт, и я прилечу!"],
 ];
 const questions = [
-  ["Что доступно бесплатно?", "На бесплатном тарифе можно создать одну фею на аккаунт. Выбирайте из семи образов и четырнадцати пар крыльев Normal."],
+  ["Можно ли попробовать виджет для сайта бесплатно?", "Да, на бесплатном тарифе можно создать одну фею на аккаунт. Выбирайте из семи образов и четырнадцати пар крыльев Normal."],
   ["Можно ли использовать несколько фей?", "Да, на платном тарифе. Разным феям можно назначить разные события. Там же доступны четыре образа Perfect и шесть дополнительных пар крыльев для них."],
   ["Когда появится фея?", "Для автоматического приветствия назначьте фее событие _standard. Другие события можно вызвать из кода сайта, например после добавления товара в корзину."],
   ["Нужно ли менять код после смены образа?", "Нет. Сохраните изменения в кабинете. При следующем показе виджет получит обновлённый образ."],
@@ -24,54 +24,60 @@ const questions = [
 </script>
 
 <template>
-  <div class="details">
-    <section id="attention">
-      <div class="stop attention-stop" data-flight><span>Расскажу о скидке, когда гость выбирает товар!</span></div>
-      <h2>Ваши акции <em>не останутся незамеченными</em></h2>
-      <p>Посетители привыкли пролистывать баннеры. Фея помогает преодолеть баннерную слепоту — она появляется в нужный момент и привлекает внимание к вашему предложению.</p>
+  <main>
+    <slot />
+    <div class="details">
+    <section id="attention" class="split" aria-labelledby="attention-heading">
+      <div>
+        <h2 id="attention-heading">Ваши акции <em>не останутся незамеченными</em></h2>
+        <p>Из-за баннерной слепоты покупатель может пропустить выгодное предложение. Тут и пригодится интерактивный помощник. Например, пока гость выбирает букет, фея подскажет, что сегодня доставка бесплатная.</p>
+      </div>
+      <div class="gift">
+        <div class="stop attention-stop" data-flight><span>Расскажу о скидке, когда гость выбирает товар!</span></div>
+        <LandingGift />
+      </div>
     </section>
 
-    <section id="stats" class="split">
+    <section id="stats" class="split" aria-labelledby="stats-heading">
       <div class="stop stats-stop" data-flight><span>Выберите «Досмотры» и сравните дни.</span></div>
       <div>
         <div class="eyebrow">Аналитика в кабинете</div>
-        <h2>Как гости <em>реагируют?</em></h2>
+        <h2 id="stats-heading">Как гости <em>реагируют?</em></h2>
         <p>Сравните показы ролика с досмотрами и переходами по ссылке. Для опросов в кабинете доступны средняя оценка, число ответов и отмен.</p>
         <p class="hint">Выберите показатель на графике, чтобы увидеть его по дням.</p>
       </div>
-      <div class="report">
-        <div class="report-title">Видео «Букет недели» <span>Пример за 7 дней</span></div>
+      <figure class="report">
+        <figcaption class="report-title">Видео «Букет недели» <span>Пример за 7 дней</span></figcaption>
         <div class="metrics" role="group" aria-label="Показатель графика">
-          <button v-for="(item,i) in series" :key="item.label" :aria-pressed="metric === i" @click="metric = i">
+          <button v-for="(item,i) in series" :key="item.label" type="button" aria-controls="daily-metrics" :aria-pressed="metric === i" @click="metric = i">
             {{ item.label }} <strong>{{ item.data.reduce((sum,n) => sum+n, 0).toLocaleString('ru-RU') }}</strong>
           </button>
         </div>
-        <div class="bars" aria-live="polite">
+        <dl id="daily-metrics" class="bars" aria-live="polite" aria-atomic="true" :aria-label="series[metric].label + ' по дням'">
           <div v-for="(n,i) in series[metric].data" :key="i">
-            {{ n }}
-            <i :style="{height: (n / Math.max(...series[metric].data) * 70) + '%'}"></i>
-            {{ days[i] }}
+            <dt>{{ days[i] }}</dt>
+            <dd :style="{ '--bar-height': (n / Math.max(...series[metric].data) * 70) + '%' }">{{ n }}</dd>
           </div>
-        </div>
+        </dl>
         <div class="caption">Демонстрационные данные</div>
-      </div>
+      </figure>
     </section>
 
-    <section id="setup">
+    <section id="setup" aria-labelledby="setup-heading">
       <div class="stop setup-stop" data-flight><span>До нашей первой встречи на сайте всего три шага!</span></div>
       <div class="eyebrow">Подключение</div>
-      <h2>Три шага до <em>первого показа</em></h2>
+      <h2 id="setup-heading">Три шага до <em>первого показа</em></h2>
       <ol>
         <li v-for="([title,text,tip],i) in steps" :key="title">
           <div class="stop step-stop" data-flight><span>{{ tip }}</span></div>
-          <span>0{{ i+1 }}</span><h3>{{ title }}</h3><p>{{ text }}</p>
+          <span aria-hidden="true">0{{ i+1 }}</span><h3>{{ title }}</h3><p>{{ text }}</p>
         </li>
       </ol>
     </section>
 
-    <section id="faq" class="split">
+    <section id="faq" class="split" aria-labelledby="faq-heading">
       <div class="stop faq-stop" data-flight><span>Расскажу, как пригласить на сайт несколько фей.</span></div>
-      <h2>Частые <em>вопросы</em></h2>
+      <h2 id="faq-heading">Частые <em>вопросы</em></h2>
       <div>
         <details v-for="[title,text] in questions" :key="title">
           <summary>{{ title }}</summary>
@@ -80,7 +86,9 @@ const questions = [
       </div>
     </section>
 
-    <footer>
+    </div>
+  </main>
+    <footer class="details">
       <div class="stop end-stop" data-flight><span>Готовы? Давайте познакомимся с вашими гостями!</span></div>
       <h2>Познакомьте гостей <em>с феей</em></h2>
       <ClientOnly>
@@ -89,7 +97,6 @@ const questions = [
       </ClientOnly>
       <a href="#top">Наверх ↑</a>
     </footer>
-  </div>
 </template>
 
 <style scoped>
@@ -106,10 +113,10 @@ button,summary { cursor:pointer; font:inherit; color:inherit }
 button { border:0; padding:0; background:none }
 button:hover,.pill:hover { filter:brightness(1.13) }
 .pill { display:inline-block; text-decoration:none; padding:12px 19px; border-radius:30px; font-weight:650 }
-#attention { text-align:center; background:radial-gradient(ellipse at center,#7139b038,transparent 72%) }
-#attention h2 { max-width:19em; margin:auto }
-#attention p { max-width:38em; margin:24px auto 0; text-wrap:balance }
-.attention-stop { left:86%; top:0 }
+#attention { grid-template-columns:1fr 1fr; background:radial-gradient(ellipse 42% 60% at 76% 50%,#853de652,transparent) }
+#attention p { margin-bottom:0 }
+.gift { position:relative; width:100%; max-width:540px; margin:auto; aspect-ratio:1.12 }
+.attention-stop { left:78%; top:-6%; z-index:1 }
 .report { border-radius:26px; overflow:hidden; background:linear-gradient(125deg,#30234c,#1c1536); border:1px solid #c09aff44 }
 .caption { display:flex; align-items:center; padding:14px 18px; font-size:14px; color:#dfd4f7; gap:5px }
 .caption { justify-content:center; font-size:13px; text-align:center }
@@ -136,7 +143,7 @@ section,footer,li { position:relative }
 .step-stop { left:80%; top:-8px; width:clamp(86px,8vw,116px) }
 .faq-stop { left:34%; top:68% }
 .end-stop { left:72%; top:63% }
-.report { grid-area:1/1; padding:clamp(14px,2vw,30px) }
+.report { grid-area:1/1; padding:clamp(14px,2vw,30px); margin:0 }
 #stats { grid-template-columns:55fr 41fr }
 .report-title { display:flex; flex-wrap:wrap; gap:6px; justify-content:space-between; margin-bottom:20px }
 .report-title span,.metrics button { font-size:14px; color:#cbbfe3 }
@@ -144,9 +151,10 @@ section,footer,li { position:relative }
 .metrics button { flex:1; border-radius:14px; padding:12px 0; border:1px solid transparent }
 .metrics button[aria-pressed=true] { border-color:#ceadf877; background:#ca96ff1c; color:#fff }
 .metrics strong { display:block; font-size:clamp(22px,2.3vw,34px); color:white; margin-top:3px }
-.bars { height:182px; margin-top:18px; font-size:13px; color:#d7c8ec }
+.bars { height:182px; margin:18px 0 0; font-size:13px; color:#d7c8ec }
 .bars div { flex:1; display:flex; flex-direction:column; gap:6px; justify-content:end; align-items:center }
-.bars i { width:58%; background:linear-gradient(#e1bbff,#774dc6); border-radius:7px 7px 2px 2px; transition:height .4s }
+.bars dd { order:-1; margin:0; width:58%; height:var(--bar-height); display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:6px; transition:height .4s }
+.bars dd::after { content:""; width:100%; flex:0 0 100%; background:linear-gradient(#e1bbff,#774dc6); border-radius:7px 7px 2px 2px }
 .report .caption { padding-bottom:0 }
 ol { display:grid; grid-template-columns:repeat(3,1fr); gap:5%; list-style:none; padding:0; margin:74px 0 0 }
 li > span { font-size:20px; color:#c599fc; display:flex; align-items:center; gap:14px }
@@ -169,6 +177,10 @@ footer a:last-child { display:block; color:#dcccf5; text-decoration:none; width:
   .faq-stop { top:78% }
 }
 @media(max-width:850px) {
+  #attention { text-align:center; background:radial-gradient(ellipse 64% 38% at 50% 70%,#853de652,transparent) }
+  #attention h2 { font-size:clamp(29px,9vw,40px) }
+  .gift { width:92%; max-width:390px; margin-top:86px }
+  .attention-stop { left:85%; top:-56px }
   .split,ol { display:flex; flex-direction:column; align-items:stretch; gap:30px }
   #faq { align-items:stretch }
   .details { max-width:560px }
@@ -176,7 +188,7 @@ footer a:last-child { display:block; color:#dcccf5; text-decoration:none; width:
   .stop span { max-width:min(190px,48vw); font-size:14px; padding:9px 11px }
   .end-stop span { left:auto; right:91%; border-radius:17px 17px 3px 17px }
   ol { gap:64px }
-  .attention-stop,.stats-stop,.setup-stop { display:block; left:82%; top:6px }
+  .stats-stop,.setup-stop { display:block; left:82%; top:6px }
   .step-stop { left:85%; top:0; width:62px }
   .faq-stop { left:82%; top:6px }
   .end-stop { left:82%; top:49px }
@@ -185,7 +197,7 @@ footer a:last-child { display:block; color:#dcccf5; text-decoration:none; width:
   .metrics button { font-size:13px }
 }
 @media(prefers-reduced-motion:reduce) {
-  .bars i { transition:none }
+  .bars dd { transition:none }
   .stop.talking span { animation:none }
 }
 </style>
