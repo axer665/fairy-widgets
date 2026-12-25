@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 
 definePageMeta({ layout: false });
 useHead({ title: "MyLittleFairy — интерактивные феи для сайта" });
@@ -12,6 +12,9 @@ const wing = ref(16);
 const surveyOpen = ref(true);
 const stage = ref<HTMLElement>();
 const model = ref<HTMLElement>();
+const flight = ref<HTMLElement>();
+const dust = ref<HTMLElement>();
+useLandingFlight(stage, flight, dust);
 
 function moveAway(event: PointerEvent) {
   if (event.pointerType !== "mouse" || !stage.value || !model.value) return;
@@ -32,10 +35,36 @@ const rows = computed(() => [
   { type: "body", title: "Внешность", names: faces, selected: face.value },
   { type: "wings", title: "Крылья", names: wings, selected: wing.value },
 ]);
-function asset(type: string, id: number, thumb = false) {
+function layerKey(type: string, id: number) {
   const count = type === "body" ? 7 : 14;
   const key = id > count ? "perfect-" + (id-count) : "normal-" + id;
-  return "/landing/" + type + "-" + key + (thumb ? "-thumb" : "") + ".webp";
+  return type + "-" + key;
+}
+function asset(type: string, id: number, thumb = false) {
+  return "/landing/" + layerKey(type, id) + (thumb ? "-thumb" : "") + ".webp";
+}
+
+const widgetBase = useRuntimeConfig().public.apiBase.replace(/\/$/, "") + "/widget/fairies/";
+const sprite = ref("");
+if (import.meta.client) {
+  // Keep the illustration until both client layers are decoded, even on a fast scroll.
+  watch([face, wing], async ([bodyId, wingId], _, onCleanup) => {
+    let active = true;
+    onCleanup(() => { active = false; });
+    sprite.value = "";
+    const urls = [layerKey("body", bodyId), layerKey("wings", wingId)]
+      .map(key => widgetBase + key + ".webp");
+    try {
+      await Promise.all(urls.map(url => {
+        const image = new Image();
+        image.src = url;
+        return image.decode();
+      }));
+      if (active) sprite.value = urls.map(url => `url("${url}")`).join(", ");
+    } catch {
+      // The detailed illustration also works when the widget host is unavailable.
+    }
+  }, { immediate: true });
 }
 function choose(type: string, id: number) {
   if (type === "body") {
@@ -47,6 +76,7 @@ function choose(type: string, id: number) {
 
 <template>
   <div id="top" class="night">
+    <div ref="dust" class="dust" aria-hidden="true"></div>
     <header>
       <NuxtLink class="brand" to="/">
         <svg width="44" height="40" viewBox="0 0 44 40" fill="currentColor" aria-hidden="true">
@@ -81,9 +111,14 @@ function choose(type: string, id: number) {
       </div>
       <div ref="stage" class="stage">
         <div class="orbit"></div>
-        <div ref="model" class="model" role="img" :aria-label="faces[face-1] + ', крылья ' + wings[wing-1]">
-          <img class="wings" :src="asset('wings', wing)" alt="" fetchpriority="high" />
-          <img :src="asset('body', face)" alt="" fetchpriority="high" />
+        <div ref="flight" class="flight">
+          <div ref="model" class="model" :class="{ ready: sprite }" role="img" :aria-label="faces[face-1] + ', крылья ' + wings[wing-1]">
+            <div class="portrait">
+              <img class="wings" :src="asset('wings', wing)" alt="" fetchpriority="high" />
+              <img :src="asset('body', face)" alt="" fetchpriority="high" />
+            </div>
+            <div class="sprite" :style="{ backgroundImage: sprite }"></div>
+          </div>
         </div>
         <Transition name="fade">
           <LandingSurvey v-if="surveyOpen" class="hero-poll" question="Как вам наш сервис?" @done="surveyOpen = false" />
@@ -105,13 +140,16 @@ function choose(type: string, id: number) {
         <small aria-live="polite">{{ face > 7 ? "Примерка Perfect · бесплатно доступны образы Normal" : "Normal · бесплатно. Для крыльев Perfect выберите образ Perfect." }}</small>
       </section>
     </div>
-    <LandingDetails :body="asset('body', face)" :wings="asset('wings', wing)" />
+    <LandingDetails />
     </main>
   </div>
 </template>
 
 <style scoped>
 :global(body:has(.night)) { margin:0 }
+@media (prefers-reduced-motion:no-preference) {
+  :global(html:has(.night)) { scroll-behavior:smooth }
+}
 .night {
   color:#fff; font-family:Inter,"Segoe UI",sans-serif; min-height:100svh; overflow:hidden;
   background:radial-gradient(ellipse at 74% min(42vw,580px),#412179 0%,transparent 42%),
@@ -132,7 +170,7 @@ nav a:hover,.try:hover { color:#d19aff }
 .model { transition:transform .65s cubic-bezier(.18,.7,.23,1) }
 .fade-leave-active { transition:opacity .32s,transform .32s }
 .fade-leave-to { opacity:0; transform:translateY(-12px) }
-.hero-poll { position:absolute; left:0; top:40% }
+.hero-poll { position:absolute; z-index:1; left:0; top:40% }
 .copy,section { min-width:0; position:relative; z-index:1 }
 .copy { align-self:end }
 h1 { font-size:clamp(36px,5.25vw,86px); line-height:1.04; letter-spacing:-.055em; margin:0 }
@@ -140,7 +178,33 @@ em { color:#d49dff; font-style:normal }
 p { max-width:27em; font-size:clamp(17px,1.52vw,25px); line-height:1.38; color:#ebe5fa; margin:1.15em 0 1.5em }
 .start { background:linear-gradient(115deg,#dfb3ff,#bb8aff); padding:.75em 1.5em; border-radius:40px; width:fit-content; color:#1e0e36; font-size:clamp(17px,1.5vw,25px); font-weight:700; gap:14px }
 .start:hover,.login:hover { box-shadow:0 0 24px #c087ff65 }
-.stage { grid-area:1/2/3/3; align-self:center; position:relative; isolation:isolate; width:100%; aspect-ratio:1 }
+.dust { position:fixed; inset:0; pointer-events:none; z-index:1; overflow:hidden; contain:strict }
+.dust :deep(i) {
+  position:absolute; border-radius:50%; background:currentColor;
+  box-shadow:0 0 5px currentColor,0 0 10px currentColor;
+}
+.dust :deep(.spark) {
+  border-radius:0; clip-path:polygon(50% 0,61% 38%,100% 50%,61% 62%,50% 100%,39% 62%,0 50%,39% 38%);
+}
+.flight { position:absolute; inset:0; pointer-events:none; transform-origin:center; user-select:none }
+.flight.flying .model { transform:none !important; animation:hovering 2.8s ease-in-out infinite alternate }
+.flight.flying .wings { animation:beat .52s ease-in-out infinite alternate }
+.portrait,.sprite { position:absolute; inset:0; transition:opacity .24s ease-in-out }
+.sprite { opacity:0; background-size:100% 100%,600% 100%; background-repeat:no-repeat }
+.flight.flying .ready .portrait { opacity:0 }
+.flight.flying .ready .sprite { opacity:1; animation:widget-flap 550ms steps(1,end) infinite }
+/* Same 10 positions at 55 ms per frame as backend/resources/widget-runtime.js. */
+@keyframes widget-flap {
+  0%,100% { background-position:0 0,0 0 }
+  10%,90% { background-position:0 0,20% 0 }
+  20%,80% { background-position:0 0,40% 0 }
+  30%,70% { background-position:0 0,60% 0 }
+  40%,60% { background-position:0 0,80% 0 }
+  50% { background-position:0 0,100% 0 }
+}
+@keyframes hovering { to { translate:0 -4% } }
+@keyframes beat { to { transform:scaleX(.62) } }
+.stage { z-index:2; grid-area:1/2/3/3; align-self:center; position:relative; isolation:isolate; width:100%; aspect-ratio:1 }
 .model,.model img,.stage::before { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
 .stage::before { content:""; background:radial-gradient(circle,#fff 0 .7px,transparent 1.3px) 5px 25px/81px 113px,radial-gradient(circle,#c6faff 0 1px,transparent 1.6px) 0 0/157px 137px; opacity:.55; mask-image:radial-gradient(ellipse,black 35%,transparent 75%) }
 .orbit,.orbit::after { position:absolute; inset:26% -7%; border-radius:50%; transform:rotate(24deg); border-bottom:1px solid #a34ce0; border-top:1px solid #8ce2ff; filter:drop-shadow(0 0 5px #b975ff); opacity:.65 }
@@ -181,5 +245,5 @@ button:disabled { opacity:.28; cursor:default }
   section { margin:0 }
   .choices { grid-template-columns:repeat(7,1fr); gap:7px }
 }
-@media (prefers-reduced-motion:reduce) { .wings { animation:none } .model { transform:none !important } .fade-leave-active { transition:none } }
+@media (prefers-reduced-motion:reduce) { .wings { animation:none } .model { transform:none !important } .fade-leave-active,.portrait,.sprite { transition:none } }
 </style>

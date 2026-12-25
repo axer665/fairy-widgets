@@ -1,153 +1,142 @@
 <template>
-  <section>
-    <h1>Заявки на виджет</h1>
-
-    <form class="card" @submit.prevent="createApp">
-      <h2>Новая заявка</h2>
-      <label>
-        URL сайта
-        <input v-model="siteUrl" type="url" placeholder="https://example.com" required />
-      </label>
-      <p v-if="createError" class="err">{{ createError }}</p>
-      <button type="submit" class="btn primary" :disabled="createPending">Отправить</button>
-    </form>
-
-    <div v-if="loadError" class="err">{{ loadError }}</div>
-
-    <ul v-else class="list">
-      <li v-for="a in apps" :key="a.id" class="card">
-        <div class="row">
-          <strong>#{{ a.id }}</strong>
-          <span class="badge" :data-status="a.status">{{ statusLabel(a.status) }}</span>
+  <div class="workspace">
+    <aside class="rail">
+      <NuxtLink class="brand" to="/">
+        <svg width="35" height="32" viewBox="0 0 44 40" fill="currentColor" aria-hidden="true">
+          <path id="wing" d="M21 21C18 8 4 2 2 6S4 22 17 22C4 21 5 35 13 34Q21 34 21 21Z"/>
+          <use href="#wing" transform="translate(44) scale(-1 1)"/>
+        </svg>MyLittleFairy
+      </NuxtLink>
+      <div class="sites" v-if="apps.length">
+        <label class="eyebrow" for="site">Мои сайты</label>
+        <div class="switcher">
+          <select id="site" :value="current?.id" :title="current?.site_url" @change="changeSite">
+            <option v-for="site in apps" :key="site.id" :value="site.id">
+              {{ site.site_url.replace(/^https?:\/\//i, '') }} · №{{ site.id }} · {{ statusLabel(site.status) }}
+            </option>
+          </select>
+          <button class="btn plus" type="button" aria-label="Добавить сайт" title="Добавить сайт" @click="adding = !adding">{{ adding ? '×' : '+' }}</button>
         </div>
-        <p class="url">{{ a.site_url }}</p>
-        <p v-if="a.moderator_note" class="note">Комментарий: {{ a.moderator_note }}</p>
-
-        <template v-if="a.status === 'approved'">
-          <nav class="app-tabs" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              class="app-tab"
-              :class="{ active: appTab(a.id) === 'fairies' }"
-              :aria-selected="appTab(a.id) === 'fairies'"
-              @click="setAppTab(a.id, 'fairies')"
-            >
-              Феи
-            </button>
-            <button
-              type="button"
-              role="tab"
-              class="app-tab"
-              :class="{ active: appTab(a.id) === 'events' }"
-              :aria-selected="appTab(a.id) === 'events'"
-              @click="setAppTab(a.id, 'events')"
-            >
-              События
-              <span v-if="a.events?.length" class="tab-count">{{ a.events.length }}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              class="app-tab"
-              :class="{ active: appTab(a.id) === 'text' }"
-              :aria-selected="appTab(a.id) === 'text'"
-              @click="onTextTab(a.id)"
-            >
-              Текст
-              <span v-if="textWidgets[a.id]?.length" class="tab-count">{{ textWidgets[a.id].length }}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              class="app-tab"
-              :class="{ active: appTab(a.id) === 'survey' }"
-              :aria-selected="appTab(a.id) === 'survey'"
-              @click="onSurveyTab(a.id)"
-            >
-              Опросы
-              <span v-if="surveyWidgets[a.id]?.length" class="tab-count">{{ surveyWidgets[a.id].length }}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              class="app-tab"
-              :class="{ active: appTab(a.id) === 'video' }"
-              :aria-selected="appTab(a.id) === 'video'"
-              @click="onVideoTab(a.id)"
-            >
-              Видео
-              <span v-if="videoWidgets[a.id]?.length" class="tab-count">{{ videoWidgets[a.id].length }}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              class="app-tab"
-              :class="{ active: appTab(a.id) === 'failures' }"
-              :aria-selected="appTab(a.id) === 'failures'"
-              @click="onFailuresTab(a.id)"
-            >
-              Журнал сбоев
-              <span v-if="failureRows[a.id]?.length" class="tab-count warn">{{ failureRows[a.id].length }}</span>
-            </button>
-          </nav>
-
-          <div v-show="appTab(a.id) === 'fairies'" class="tab-panel" role="tabpanel">
-          <p class="muted small help-top">
-            На сайт вставляется один скрипт. При вызове <code>myLittleFairyWidget.show("ключ")</code> сервер выбирает
-            свободную фею с назначенным событием. Автоприветствие — событие <code>_standard</code> (вкладка «События»).
-          </p>
-
-          <div v-if="a.embed_snippet" class="embed panel-block">
-            <p>Код для сайта:</p>
-            <pre>{{ a.embed_snippet }}</pre>
+      </div>
+      <nav v-if="current?.status === 'approved'" aria-label="Настройки сайта">
+        <button v-for="item in tabs" :key="item.id" type="button"
+          :aria-current="appTab(current.id) === item.id ? 'page' : undefined"
+          @click="openSection(current.id, item.id)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path :d="item.icon"/>
+          </svg>
+          {{ item.title }} <span v-if="item.count" class="count">{{ item.count }}</span>
+        </button>
+      </nav>
+      <div class="account">
+        <div v-if="loaded" class="plan">{{ paid ? "Платный тариф" : "Бесплатный тариф" }}</div>
+        <button type="button" class="exit" @click="logout">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H4v16h6M10 12h11m-5-5 5 5-5 5"/></svg>
+          Выйти
+        </button>
+      </div>
+    </aside>
+    <main>
+      <div v-if="loadError" class="card err" role="alert">{{ loadError }} <button class="btn" @click="load">Повторить</button></div>
+      <p v-else-if="!loaded" class="muted" role="status">Загружаем кабинет…</p>
+      <template v-else>
+        <form v-if="adding || !apps.length" class="card new-site" :class="{ welcome: !apps.length }" @submit.prevent="createApp">
+          <div v-if="!apps.length" class="welcome-art" :style="welcomeStyle" aria-hidden="true"></div>
+          <div>
+            <div class="eyebrow">Подключение виджета</div>
+            <h1>{{ apps.length ? "Добавить сайт" : "Добавьте первый сайт" }}</h1>
+            <p class="muted">Укажите адрес сайта. После одобрения заявки вы сможете создать фею и получить код виджета.</p>
+            <label for="site-url">Адрес сайта</label>
+            <div class="form-line">
+              <input id="site-url" v-model="siteUrl" type="url" aria-label="https://example.com" placeholder="https://example.com" required />
+              <button type="submit" class="btn primary" :disabled="createPending">{{ createPending ? "Отправляем…" : "Отправить заявку" }}</button>
+            </div>
+            <p v-if="createError" class="err" role="alert">{{ createError }}</p>
           </div>
+        </form>
 
-          <div v-for="f in a.fairies" :key="f.id" class="fairy-block panel-block">
-            <FairyEditor :app-id="a.id" :paid="paid" :fairy="f" @updated="Object.assign(f, $event)" />
-            <div v-if="a.events?.length" class="assign">
-              <p class="muted small">События для этой феи (можно несколько):</p>
-              <ul class="chk-list">
-                <li v-for="e in a.events" :key="e.id">
-                  <label>
-                    <input
-                      type="checkbox"
-                      :checked="isEventChecked(f.id, e.id)"
-                      @change="toggleEvent(f.id, e.id, $event)"
-                    />
-                    <code>{{ e.event_key }}</code>
-                    <span class="ev-type-badge">{{ e.action_type_label || "Текст" }}</span>
-                    <span class="phrase-preview">{{ eventPreviewText(e) }}</span>
-                  </label>
-                </li>
-              </ul>
-              <button
-                type="button"
-                class="btn primary sm"
-                :disabled="assignPending[f.id]"
-                @click="saveAssignments(a, f)"
-              >
-                Сохранить назначения
+        <article v-for="a in apps" v-show="current?.id === a.id" :key="a.id">
+          <header>
+            <div>
+              <div class="eyebrow">Личный кабинет <span> / </span> Заявка №{{ a.id }}</div>
+              <h1>{{ a.status === 'approved' ? tabs.find(t => t.id === appTab(a.id))?.title : 'Подключение сайта' }}</h1>
+              <div class="site-url">{{ a.site_url }}</div>
+            </div>
+            <div class="status">
+              <span class="badge" :data-status="a.status">{{ statusLabel(a.status) }}</span>
+              <button v-if="a.status !== 'approved'" class="btn" @click="load">Обновить</button>
+            </div>
+          </header>
+          <p v-if="a.moderator_note" class="cabinet-notice">Комментарий модератора · {{ a.moderator_note }}</p>
+          <div v-if="a.status !== 'approved'" class="card waiting">
+            <div class="welcome-art" :style="welcomeStyle" aria-hidden="true"></div>
+            <div>
+              <h2>{{ a.status === 'pending' ? 'Проверяем ваш сайт' : 'Заявка отклонена' }}</h2>
+              <p class="muted">{{ a.status === 'pending' ? 'После проверки здесь появятся конструктор феи, события и код установки.' : 'Проверьте адрес сайта и отправьте новую заявку.' }}</p>
+              <button v-if="a.status === 'rejected'" class="btn primary" @click="adding = true">Новая заявка</button>
+            </div>
+          </div>
+          <template v-else>
+          <div v-show="appTab(a.id) === 'fairies'" class="tab-panel">
+            <div class="metrics" aria-label="Статистика сайта за всё время">
+              <div v-for="stat in metrics(a.id)" :key="stat.title" class="card stat">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path :d="stat.icon"/></svg>
+                <div>{{ stat.title }}<strong>{{ stat.value }}</strong></div>
+              </div>
+            </div>
+            <div class="section-head">
+              <h2>Настройки фей</h2>
+              <button v-if="paid && a.fairies.length" type="button" class="btn secondary" @click="creating[a.id] = !creating[a.id]">
+                {{ creating[a.id] ? "Отмена" : "+ Добавить фею" }}
               </button>
             </div>
-            <p v-else class="muted small">Сначала добавьте события во вкладке «События», затем назначьте их феям.</p>
+            <div v-if="(!hasFairy || paid) && (!a.fairies.length || creating[a.id])" class="card">
+              <FairyEditor :app-id="a.id" :paid="paid" @created="finishCreation(a.id)" />
+            </div>
+            <p v-else-if="!a.fairies.length" class="card muted">На бесплатном тарифе доступна одна фея. Она уже создана для другого сайта.</p>
+
+            <div v-for="f in a.fairies" :key="f.id" class="fairy-block">
+              <FairyEditor class="card" :app-id="a.id" :paid="paid" :fairy="f" @updated="Object.assign(f, $event)" />
+              <div class="card assign">
+                <div class="section-head">
+                  <h3>События феи</h3>
+                  <button type="button" class="link" @click="setAppTab(a.id,'events')">К событиям →</button>
+                </div>
+                <template v-if="a.events?.length">
+                  <p class="muted">Отметьте, когда {{ f.name }} появится на сайте.</p>
+                  <ul class="chk-list">
+                    <li v-for="e in a.events" :key="e.id">
+                      <label>
+                        <input type="checkbox" :checked="isEventChecked(f.id,e.id)" @change="toggleEvent(f.id,e.id,$event); assignmentMessage[f.id] = ''" />
+                        <span class="event-copy">
+                          <strong>{{ e.event_key === '_standard' ? 'Приветствие' : e.event_key }}</strong>
+                          <span class="phrase-preview">{{ eventPreviewText(e) }}</span>
+                        </span>
+                        <span class="ev-type-badge">{{ e.action_type_label || "Текст" }}</span>
+                      </label>
+                    </li>
+                  </ul>
+                  <div class="form-line">
+                    <button type="button" class="btn primary" :disabled="assignPending[f.id]" @click="saveAssignments(a,f)">
+                      {{ assignPending[f.id] ? "Сохраняем…" : "Сохранить назначения" }}
+                    </button>
+                    <span role="status">{{ assignmentMessage[f.id] }}</span>
+                  </div>
+                </template>
+                <p v-else class="muted">Создайте первое событие и назначьте его этой фее.</p>
+              </div>
+            </div>
+            <details v-if="a.embed_snippet" class="card embed">
+              <summary>Код для сайта</summary>
+              <p class="muted">Вставьте этот скрипт один раз на страницы, где должна появляться фея.</p>
+              <pre>{{ a.embed_snippet }}</pre>
+              <button class="btn secondary" @click="copyCode(a)">{{ copyStatus[a.id] || "Скопировать код" }}</button>
+              <p class="muted">Для запуска события вызовите <code>myLittleFairyWidget.show("ключ")</code>. Для автоматического приветствия назначьте фее событие <code>_standard</code>.</p>
+            </details>
           </div>
 
-          <div v-if="!hasFairy || paid" class="panel-block">
-            <FairyEditor v-if="!a.fairies.length || creating[a.id]" :app-id="a.id" :paid="paid"
-              @created="finishCreation(a.id)" />
-            <button v-if="a.fairies.length" type="button" class="btn secondary"
-              @click="creating[a.id] = !creating[a.id]">
-              {{ creating[a.id] ? "Отмена" : "Добавить фею" }}
-            </button>
-          </div>
-          <p v-else-if="!a.fairies.length" class="muted small">
-            На бесплатном тарифе доступна одна фея. Она уже создана для другого сайта.
-          </p>
-          </div>
-
-          <div v-show="appTab(a.id) === 'events'" class="tab-panel" role="tabpanel">
-            <h3 class="panel-title">События</h3>
+          <div v-show="appTab(a.id) === 'events'" class="tab-panel">
+            <h3 class="panel-title">Правила показа</h3>
             <p class="muted small">
               Ключи для <code>show("ключ")</code>. Выберите тип и виджет из соответствующей вкладки. Новое событие
               назначается всем феям заявки.
@@ -180,7 +169,7 @@
               <p v-if="editingEventId(a.id)" class="ev-form-hint">
                 Редактирование: <code>{{ eventForms[a.id].key }}</code>
               </p>
-              <p v-else class="ev-form-hint muted small">Новое событие</p>
+              <p v-else class="ev-form-hint">Новое событие</p>
               <label class="ev-field">
                 Тип действия
                 <select v-model="eventForms[a.id].action_type" :disabled="eventForms[a.id].key === '_standard'">
@@ -189,7 +178,7 @@
               </label>
               <input
                 v-model="eventForms[a.id].key"
-                placeholder="ключ, напр. promo"
+                aria-label="ключ, напр. promo" placeholder="ключ, напр. promo"
                 pattern="[a-zA-Z0-9_-]{1,64}"
                 :readonly="!!editingEventId(a.id)"
                 required
@@ -277,7 +266,7 @@
             </form>
           </div>
 
-          <div v-show="appTab(a.id) === 'text'" class="tab-panel" role="tabpanel">
+          <div v-show="appTab(a.id) === 'text'" class="tab-panel">
             <h3 class="panel-title">Текстовые виджеты</h3>
             <ul v-if="textWidgets[a.id]?.length" class="widget-list">
               <li
@@ -309,13 +298,14 @@
             </ul>
             <p v-else class="muted small">Пока нет текстовых виджетов</p>
             <form v-if="textForms[a.id]" class="panel-block evform" @submit.prevent="saveTextWidget(a)">
-              <input v-model="textForms[a.id].name" placeholder="Название" maxlength="128" required />
-              <textarea v-model="textForms[a.id].body" placeholder="Текст" rows="3" required />
+              <h3>Новый текст</h3>
+              <input v-model="textForms[a.id].name" aria-label="Название" placeholder="Название" maxlength="128" required />
+              <textarea v-model="textForms[a.id].body" aria-label="Текст" placeholder="Текст" rows="3" required />
               <button type="submit" class="btn primary sm" :disabled="textPending[a.id]">Добавить</button>
             </form>
           </div>
 
-          <div v-show="appTab(a.id) === 'survey'" class="tab-panel" role="tabpanel">
+          <div v-show="appTab(a.id) === 'survey'" class="tab-panel">
             <h3 class="panel-title">Виджеты опросов</h3>
             <ul v-if="surveyWidgets[a.id]?.length" class="widget-list">
               <li
@@ -327,10 +317,10 @@
                 <template v-if="editingSurveyWidgetId(a.id) === w.id && surveyEditForms[w.id]">
                   <p class="ev-form-hint muted small">«{{ w.name }}»</p>
                   <form class="widget-edit-form" @submit.prevent="updateSurveyWidget(a, w)">
-                    <input v-model="surveyEditForms[w.id].title" placeholder="Заголовок" maxlength="512" required />
+                    <input v-model="surveyEditForms[w.id].title" aria-label="Заголовок" placeholder="Заголовок" maxlength="512" required />
                     <textarea
                       v-model="surveyEditForms[w.id].description"
-                      placeholder="Описание (необязательно)"
+                      aria-label="Описание (необязательно)" placeholder="Описание (необязательно)"
                       rows="2"
                       maxlength="2000"
                     />
@@ -341,7 +331,7 @@
                         type="number"
                         min="0"
                         max="86400"
-                        placeholder="0 — не улетать по таймеру"
+                        aria-label="0 — не улетать по таймеру" placeholder="0 — не улетать по таймеру"
                       />
                     </label>
                     <p class="muted small ev-form-hint">0 — только после оценки или «Отмена»</p>
@@ -372,9 +362,10 @@
             </ul>
             <p v-else class="muted small">Пока нет опросов</p>
             <form v-if="surveyForms[a.id]" class="panel-block evform" @submit.prevent="saveSurveyWidget(a)">
-              <input v-model="surveyForms[a.id].name" placeholder="Название" maxlength="128" required />
-              <input v-model="surveyForms[a.id].title" placeholder="Заголовок опроса" maxlength="512" required />
-              <textarea v-model="surveyForms[a.id].description" placeholder="Описание (необязательно)" rows="2" />
+              <h3>Новый опрос</h3>
+              <input v-model="surveyForms[a.id].name" aria-label="Название" placeholder="Название" maxlength="128" required />
+              <input v-model="surveyForms[a.id].title" aria-label="Заголовок опроса" placeholder="Заголовок опроса" maxlength="512" required />
+              <textarea v-model="surveyForms[a.id].description" aria-label="Описание (необязательно)" placeholder="Описание (необязательно)" rows="2" />
               <label class="ev-field">
                 Авто-уход феи через (сек)
                 <input
@@ -382,7 +373,7 @@
                   type="number"
                   min="0"
                   max="86400"
-                  placeholder="0 — не улетать по таймеру"
+                  aria-label="0 — не улетать по таймеру" placeholder="0 — не улетать по таймеру"
                 />
               </label>
               <p class="muted small ev-form-hint">0 — только после оценки или «Отмена»</p>
@@ -390,8 +381,8 @@
             </form>
           </div>
 
-          <div v-show="appTab(a.id) === 'video'" class="tab-panel" role="tabpanel">
-            <h3 class="panel-title">Видео-виджеты</h3>
+          <div v-show="appTab(a.id) === 'video'" class="tab-panel">
+            <h3 class="panel-title">Видеовиджеты</h3>
             <p class="muted small">MP4, WebM или MOV, не более 10 МБ. Видео загружается при создании виджета.</p>
             <ul v-if="videoWidgets[a.id]?.length" class="widget-list">
               <li
@@ -406,7 +397,7 @@
                     <input
                       v-model="videoEditForms[w.id].link_url"
                       type="url"
-                      placeholder="Ссылка «Подробнее» (оставьте пустым, чтобы убрать)"
+                      aria-label="Ссылка «Подробнее» (оставьте пустым, чтобы убрать)" placeholder="Ссылка «Подробнее» (оставьте пустым, чтобы убрать)"
                     />
                     <fieldset class="leave-mode-fieldset">
                       <legend class="muted small">Когда фея улетает</legend>
@@ -486,7 +477,8 @@
               class="panel-block evform"
               @submit.prevent="saveVideoWidget(a)"
             >
-              <input v-model="videoForms[a.id].name" placeholder="Название виджета" maxlength="128" required />
+              <h3>Новое видео</h3>
+              <input v-model="videoForms[a.id].name" aria-label="Название виджета" placeholder="Название виджета" maxlength="128" required />
               <label class="ev-field file-field">
                 Видеофайл
                 <input
@@ -518,7 +510,7 @@
               >
                 {{ VIDEO_DURATION_UNKNOWN_HINT }}
               </p>
-              <input v-model="videoForms[a.id].link_url" type="url" placeholder="Ссылка «Подробнее» (необязательно)" />
+              <input v-model="videoForms[a.id].link_url" type="url" aria-label="Ссылка «Подробнее» (необязательно)" placeholder="Ссылка «Подробнее» (необязательно)" />
               <fieldset class="leave-mode-fieldset">
                 <legend class="muted small">Когда фея улетает</legend>
                 <label class="radio-row">
@@ -550,9 +542,9 @@
             </form>
           </div>
 
-          <div v-show="appTab(a.id) === 'failures'" class="tab-panel" role="tabpanel">
+          <div v-show="appTab(a.id) === 'failures'" class="tab-panel">
             <div class="panel-head">
-              <h3 class="panel-title">Журнал сбоев выполнения</h3>
+              <h3 class="panel-title">Последние записи</h3>
               <button type="button" class="btn sm secondary" @click="loadFailures(a.id)">Обновить</button>
             </div>
             <p v-if="!failureRows[a.id]?.length" class="muted small">Пока записей нет</p>
@@ -570,10 +562,11 @@
               </li>
             </ul>
           </div>
-        </template>
-      </li>
-    </ul>
-  </section>
+          </template>
+        </article>
+      </template>
+    </main>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -581,6 +574,7 @@ import { computed, onMounted, ref } from "vue";
 
 definePageMeta({
   middleware: "auth",
+  layout: false,
 });
 
 type EventLandPosition = {
@@ -691,7 +685,12 @@ type FailureRow = {
   created_at: string;
 };
 
-const { api } = useApi();
+const { api, base } = useApi();
+const artBase = base.replace(/\/$/, "") + "/widget/fairies/";
+const welcomeStyle = {
+  "--welcome-body": `url("${artBase}body-normal-1.webp")`,
+  "--welcome-wings": `url("${artBase}wings-normal-1.webp")`,
+};
 
 const actionTypes = ref<ActionTypeRow[]>([
   { code: "text", label: "Текст" },
@@ -740,6 +739,68 @@ const videoEditForms = ref<Record<number, { link_url: string; leave_mode: VideoL
 const textEditPending = ref<Record<number, boolean>>({});
 const surveyEditPending = ref<Record<number, boolean>>({});
 const videoEditPending = ref<Record<number, boolean>>({});
+
+useHead({ title: "Личный кабинет · MyLittleFairy" });
+const { $store: store } = useNuxtApp();
+const loaded = ref(false);
+const adding = ref(false);
+const selected = ref<number>();
+const current = computed(() => apps.value.find(a => a.id === selected.value) ?? apps.value[0]);
+const assignmentMessage = ref<Record<number,string>>({});
+const copyStatus = ref<Record<number,string>>({});
+const tabs = computed(() => {
+  const id = current.value?.id ?? 0;
+  return [
+    { id:"fairies", title:"Мои феи", count:current.value?.fairies.length, icon:"M10 3l2.2 6.8L19 12l-6.8 2.2L10 21l-2.2-6.8L1 12l6.8-2.2Z M19 2v5m-2.5-2.5h5M19 17v4m-2-2h4" },
+    { id:"events", title:"События", count:current.value?.events?.length, icon:"M14 2 4 14h7l-1 8 10-13h-7Z" },
+    { id:"text", title:"Текст", count:textWidgets.value[id]?.length, icon:"M4 4h16v13H9l-5 4ZM8 9h8m-8 4h5" },
+    { id:"survey", title:"Опросы", count:surveyWidgets.value[id]?.length, icon:"M4 20V10m8 10V4m8 16v-7" },
+    { id:"video", title:"Видео", count:videoWidgets.value[id]?.length, icon:"M3 5h18v14H3Zm7 4 5 3-5 3Z" },
+    { id:"failures", title:"Журнал сбоев", count:failureRows.value[id]?.length, icon:"M12 3 2 20h20ZM12 10v4m0 3v.1" },
+  ] as const;
+});
+
+function metrics(id:number) {
+  const texts = textWidgets.value[id], surveys = surveyWidgets.value[id], videos = videoWidgets.value[id];
+  const format = (n?:number) => n?.toLocaleString("ru-RU") ?? "—";
+  return [
+    { title:"Показы виджетов", icon:"M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+      value:format(texts && surveys && videos ? [...texts,...surveys,...videos].reduce((n,w)=>n+w.stats.impressions,0) : undefined) },
+    { title:"Ответы на опросы", icon:"M3 4h18v13H9l-6 4ZM8 10l3 3 5-6",
+      value:format(surveys?.reduce((n,w)=>n+w.stats.ratings_count,0)) },
+    { title:"Клики по видео", icon:"M9 9l12 5-5 2-2 5ZM4 4l2 2m4-4v3M2 10h3m12-6-3 3M4 17l3-3",
+      value:format(videos?.reduce((n,w)=>n+w.stats.link_clicks,0)) },
+  ];
+}
+
+function openSection(id:number, tab:AppTabId) {
+  adding.value = false;
+  if (tab === "text") onTextTab(id);
+  else if (tab === "survey") onSurveyTab(id);
+  else if (tab === "video") onVideoTab(id);
+  else if (tab === "failures") onFailuresTab(id);
+  else setAppTab(id,tab);
+}
+
+function changeSite(event:Event) {
+  selected.value = Number((event.target as HTMLSelectElement).value);
+  adding.value = false;
+}
+
+async function copyCode(a:AppRow) {
+  try {
+    await navigator.clipboard.writeText(a.embed_snippet!);
+    copyStatus.value[a.id] = "Скопировано";
+  } catch {
+    copyStatus.value[a.id] = "Выделите код и скопируйте вручную";
+  }
+  setTimeout(() => delete copyStatus.value[a.id], 3000);
+}
+
+function logout() {
+  store.commit("logout");
+  return navigateTo("/login");
+}
 
 function appTab(appId: number): AppTabId {
   return appTabs.value[appId] ?? "fairies";
@@ -834,7 +895,7 @@ function isVideoDurationUnknown(ms: number | null | undefined): boolean {
 }
 
 function formatDurationMs(ms: number | null | undefined): string {
-  if (isVideoDurationUnknown(ms)) return "неизвестна";
+  if (ms == null || isVideoDurationUnknown(ms)) return "неизвестна";
   const total = Math.round(ms / 1000);
   const m = Math.floor(total / 60);
   const s = total % 60;
@@ -1272,10 +1333,12 @@ async function load() {
       } catch {
         a.events = [];
       }
-      await loadFailures(a.id);
-      await loadTextWidgets(a.id);
-      await loadSurveyWidgets(a.id);
-      await loadVideoWidgets(a.id);
+      await Promise.all([
+        loadFailures(a.id),
+        loadTextWidgets(a.id),
+        loadSurveyWidgets(a.id),
+        loadVideoWidgets(a.id),
+      ]);
     }
   } catch {
     loadError.value = "Не удалось загрузить заявки";
@@ -1296,10 +1359,10 @@ async function saveAssignments(_a: AppRow, f: FairyRow) {
       method: "PUT",
       body: JSON.stringify({ event_ids: ids }),
     });
+    assignmentMessage.value[f.id] = "Сохранено";
     f.assigned_event_ids = [...ids].sort((x, y) => x - y);
   } catch {
-    /* revert visual from server on reload */
-    await load();
+    assignmentMessage.value[f.id] = "Не удалось сохранить. Попробуйте ещё раз.";
   } finally {
     assignPending.value[f.id] = false;
   }
@@ -1354,10 +1417,12 @@ async function createApp() {
   createError.value = "";
   createPending.value = true;
   try {
-    await api("/api/applications", {
+    const created = await api<{ id: number }>("/api/applications", {
       method: "POST",
       body: JSON.stringify({ site_url: siteUrl.value }),
     });
+    selected.value = created.id;
+    adding.value = false;
     siteUrl.value = "";
     await load();
   } catch (e: unknown) {
@@ -1368,565 +1433,175 @@ async function createApp() {
   }
 }
 
-onMounted(load);
+onMounted(async () => {
+  await load();
+  loaded.value = true;
+});
 </script>
 
 <style scoped>
-h1 {
-  margin-bottom: 20px;
-}
-h2 {
-  margin: 0 0 12px;
-  font-size: 1.1rem;
-}
-.card {
-  background: #1f222a;
-  border: 1px solid #2e3238;
-  border-radius: 12px;
-  padding: 16px 18px;
-  margin-bottom: 16px;
-}
-label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 0.9rem;
-  color: #bdc1c6;
-}
-input {
-  padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px solid #3c4043;
-  background: #0f1115;
-  color: #e8eaed;
-}
-.list {
-  list-style: none;
-  padding: 0;
-  margin: 24px 0 0;
-}
-.row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 8px;
-}
-.badge {
-  font-size: 0.8rem;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: #3c4043;
-}
-.badge[data-status="approved"] {
-  background: #1e3a2f;
-  color: #81c995;
-}
-.badge[data-status="rejected"] {
-  background: #3c1f1f;
-  color: #f28b82;
-}
-.badge[data-status="pending"] {
-  background: #3d3a1f;
-  color: #fdd663;
-}
-.url {
-  word-break: break-all;
-  color: #9aa0a6;
-  margin: 0 0 8px;
-}
-.note {
-  color: #f28b82;
-  font-size: 0.9rem;
-}
-.help-top {
-  margin: 0 0 12px;
-}
-.app-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 14px 0 0;
-  padding-top: 14px;
-  border-top: 1px solid #2e3238;
-}
-.app-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 14px;
-  border-radius: 8px;
-  border: 1px solid #3c4043;
-  background: #0f1115;
-  color: #bdc1c6;
-  font-size: 0.88rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-.app-tab:hover {
-  background: #2a2e36;
-  color: #e8eaed;
-}
-.app-tab.active {
-  background: #1a3a5c;
-  border-color: #1a73e8;
-  color: #e8f0fe;
-}
-.tab-count {
-  font-size: 0.75rem;
-  font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: #3c4043;
-  color: #e8eaed;
-}
-.tab-count.warn {
-  background: #5c2b2b;
-  color: #f28b82;
-}
-.tab-panel {
-  margin-top: 14px;
-}
-.panel-block {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid #2e3238;
-}
-.panel-block:first-child {
-  border-top: none;
-  padding-top: 0;
-  margin-top: 0;
-}
-.panel-title {
-  margin: 0 0 8px;
-  font-size: 1rem;
-}
-.panel-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 10px;
-}
-.panel-head .panel-title {
-  margin: 0;
-}
-.ev-cards {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.ev-card {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: 8px;
-  border: 1px solid #2e3238;
-  background: #0f1115;
-}
-.ev-card.editing {
-  border-color: #1a73e8;
-}
-.ev-card-main {
-  flex: 1 1 200px;
-  min-width: 0;
-}
-.ev-phrase {
-  margin: 6px 0 4px;
-  font-size: 0.88rem;
-  color: #bdc1c6;
-  word-break: break-word;
-}
-.ev-card-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.ev-form-hint {
-  flex: 1 1 100%;
-  margin: 0 0 4px;
-  font-size: 0.86rem;
-}
-.evform-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  flex: 1 1 100%;
-}
-.btn.danger {
-  background: #5c2b2b;
-  color: #f8d7da;
-  border: 1px solid #8b3a3a;
-}
-.btn.danger:hover:not(:disabled) {
-  filter: brightness(1.1);
-}
-.link-btn {
-  margin-left: 10px;
-  padding: 0;
-  border: none;
-  background: none;
-  color: #8ab4f8;
-  font-size: inherit;
-  cursor: pointer;
-  text-decoration: underline;
-}
-.ev-type-badge {
-  display: inline-block;
-  margin-left: 8px;
-  font-size: 0.72rem;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: #2a3a4a;
-  color: #8ab4f8;
-  vertical-align: middle;
-}
-.ev-field {
-  flex: 1 1 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 0.88rem;
-  color: #bdc1c6;
-}
-.ev-field select {
-  padding: 8px 10px;
-  border-radius: 8px;
-  border: 1px solid #3c4043;
-  background: #0f1115;
-  color: #e8eaed;
-}
-.upload-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-.upload-form input[type="file"] {
-  flex: 1 1 200px;
-  font-size: 0.85rem;
-  color: #bdc1c6;
-}
-.widget-list {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.widget-card {
-  padding: 12px 14px;
-  border-radius: 8px;
-  border: 1px solid #2e3238;
-  background: #0f1115;
-}
-.widget-card.editing {
-  border-color: #1a73e8;
-}
-.widget-card-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
-}
-.widget-edit-form {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.widget-edit-form textarea,
-.widget-edit-form input {
-  width: 100%;
-}
-.widget-link {
-  word-break: break-all;
-}
-.widget-preview {
-  margin: 6px 0;
-  font-size: 0.88rem;
-  color: #bdc1c6;
-  word-break: break-word;
-}
-.widget-stats {
-  margin: 4px 0 8px;
-}
-.leave-mode-fieldset {
-  margin: 0;
-  padding: 8px 10px;
-  border: 1px solid #3c4043;
-  border-radius: 8px;
-}
-.leave-mode-fieldset legend {
-  padding: 0 4px;
-}
-.radio-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 6px 0;
-  font-size: 0.88rem;
-  cursor: pointer;
-}
-.radio-row input {
-  width: auto;
-  margin: 0;
-}
-.cabinet-notice {
-  margin: 0;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: rgba(244, 180, 0, 0.12);
-  border: 1px solid rgba(244, 180, 0, 0.45);
-  color: #fdd663;
-  font-size: 0.85rem;
-  line-height: 1.4;
-}
-.media-list.compact .media-item {
-  padding: 8px 0;
-}
-.media-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.media-item {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 12px 0;
-  border-bottom: 1px solid #2a2d33;
-}
-.media-meta strong {
-  display: block;
-  margin-bottom: 4px;
-}
-.media-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.fairy-block {
-  margin-top: 12px;
-}
-.embed pre {
-  background: #0f1115;
-  padding: 12px;
-  border-radius: 8px;
-  overflow-x: auto;
-  font-size: 0.8rem;
-  border: 1px solid #2e3238;
-}
-.assign {
-  margin-top: 12px;
-}
-.chk-list {
-  list-style: none;
-  padding: 0;
-  margin: 8px 0 12px;
-  font-size: 0.86rem;
-}
-.chk-list li {
-  margin-bottom: 8px;
-}
-.chk-list label {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 8px;
-  cursor: pointer;
-}
-.chk-list input {
-  margin-top: 3px;
-}
-.phrase-preview {
-  color: #9aa0a6;
-  flex: 1 1 100%;
-  margin-left: 24px;
-  font-size: 0.82rem;
-}
-.btn.secondary {
-  margin-top: 8px;
-  background: #3c4043;
-  color: #e8eaed;
-}
-.card-inner {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid #2e3238;
-}
-.card-inner h3 {
-  margin: 0 0 8px;
-  font-size: 1rem;
-}
-.muted.small {
-  font-size: 0.82rem;
-  margin: 0 0 10px;
-}
-.evlist {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 12px;
-  font-size: 0.88rem;
-  color: #bdc1c6;
-}
-.evlist li {
-  margin-bottom: 6px;
-  word-break: break-word;
-}
-.ev-edit {
-  display: block;
-  width: 100%;
-  text-align: left;
-  padding: 6px 8px;
-  margin: 0 -8px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-.ev-edit:hover {
-  background: #2a2e36;
-}
-.ev-pos {
-  display: block;
-  font-size: 0.78rem;
-  color: #9aa0a6;
-  margin-top: 2px;
-}
-.pos-fieldset {
-  flex: 1 1 100%;
-  margin: 0;
-  padding: 10px 12px;
-  border: 1px solid #2e3238;
-  border-radius: 8px;
-}
-.pos-fieldset legend {
-  padding: 0 4px;
-}
-.pos-row {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.pos-label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 0.82rem;
-  color: #bdc1c6;
-}
-.pos-inline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.pos-inline input[type="number"] {
-  width: 72px;
-  padding: 6px 8px;
-  border-radius: 6px;
-  border: 1px solid #3c4043;
-  background: #0f1115;
-  color: #e8eaed;
-}
-.pos-inline select {
-  padding: 6px 8px;
-  border-radius: 6px;
-  border: 1px solid #3c4043;
-  background: #0f1115;
-  color: #e8eaed;
-}
-.evform {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: flex-start;
-}
-.evform input,
-.evform textarea {
-  flex: 1 1 140px;
-  min-width: 120px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  border: 1px solid #3c4043;
-  background: #0f1115;
-  color: #e8eaed;
-  font: inherit;
-}
-.evform textarea {
-  flex: 2 1 200px;
-  min-height: 56px;
-  resize: vertical;
-}
-.fail-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  font-size: 0.85rem;
-  color: #bdc1c6;
-}
-.fail-list li {
-  margin-bottom: 14px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid #2a2d33;
-}
-.fail-time {
-  color: #9aa0a6;
-  margin-right: 8px;
-}
-.fail-fairy {
-  font-weight: 600;
-  color: #e8eaed;
-}
-.fail-reason {
-  color: #f28b82;
-}
-.fail-detail,
-.fail-blocker {
-  margin: 6px 0 0;
-  font-size: 0.82rem;
-  color: #9aa0a6;
-}
-.fail-blocker code {
-  font-size: 0.9em;
-}
-.btn.sm {
-  padding: 8px 14px;
-  font-size: 0.85rem;
-  margin-top: 0;
-}
-code {
-  font-size: 0.85em;
-  background: #0f1115;
-  padding: 2px 6px;
-  border-radius: 4px;
-}
-.btn {
-  margin-top: 12px;
-  padding: 10px 18px;
-  border-radius: 8px;
-  border: none;
-  cursor: pointer;
-  font-weight: 600;
-}
-.btn.primary {
-  background: #1a73e8;
-  color: #fff;
-}
-.btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-.err {
-  color: #f28b82;
+:global(body:has(.workspace)) { margin:0 }
+.workspace {
+  --ink:#f7f4ff; --sub:#bbb5d0; --line:#39334e; --lilac:#d3afff; --surface:#1d1930; --field:#141126;
+  display:grid; grid-template-columns:252px minmax(0,1fr); min-height:100svh; color:var(--ink);
+  background:radial-gradient(ellipse at 75% -160px,#38205d80,transparent 680px),#110e21;
+  font:15px/1.5 "Segoe UI",system-ui,sans-serif; color-scheme:dark; overflow-wrap:anywhere;
+}
+.workspace :deep(*) { box-sizing:border-box }
+.workspace :deep(:focus-visible) { outline:2px solid #d6bdff; outline-offset:3px }
+button,input,textarea,select { color:inherit; font:inherit; min-width:0 }
+button,summary,select,label:has(input[type=checkbox]) { cursor:pointer }
+button { border:0; background:none; padding:0; transition:background .16s,border-color .16s }
+button:disabled { opacity:.55; cursor:default }
+svg { flex-shrink:0; width:21px; height:21px }
+.rail {
+  position:sticky; top:0; height:100svh; overflow-y:auto; display:flex; flex-direction:column; gap:32px;
+  padding:28px 18px; border-right:1px solid #ffffff12; background:#161228;
+}
+.brand,.exit,nav button,.form-line,.switcher,.section-head,.panel-head,header,.status,.stat,.widget-card-actions,.evform-actions,.ev-card-actions {
+  display:flex; align-items:center; gap:10px;
+}
+.brand { font-size:22px; color:white; text-decoration:none; letter-spacing:-.9px; font-weight:700; gap:7px; padding-left:5px }
+.brand svg { width:37px; height:35px; color:#d5a5ff }
+.eyebrow { font-size:12px; font-weight:600; color:var(--sub); letter-spacing:.06em; text-transform:uppercase }
+.eyebrow span { color:#786992; margin-inline:6px }
+.switcher { margin-top:9px; gap:6px }
+.switcher select { font-size:14px; padding:9px; text-overflow:ellipsis }
+.switcher .plus { font-size:22px; width:41px; height:41px; padding:0; flex-shrink:0; line-height:1 }
+nav { display:grid; gap:6px }
+nav button,.exit { padding:12px 14px; border-radius:11px; color:var(--sub); font-weight:500; gap:13px }
+nav button:hover,.exit:hover { background:#ffffff0b; color:white }
+nav [aria-current] { color:#ebd9ff; background:linear-gradient(105deg,#513477,#332450); box-shadow:inset 0 0 0 1px #be8dff38 }
+.count { margin-left:auto; background:#ffffff0d; padding:1px 8px; border-radius:9px; font-size:12px }
+.account { margin-top:auto; border-top:1px solid var(--line); padding-top:19px }
+.plan { color:#d7bafa; font-size:14px; padding:6px 12px }
+.plan::before { content:"✦"; margin-right:9px }
+main { width:min(100%,1220px); padding:clamp(24px,3.8vw,60px); margin:0 auto; min-width:0 }
+header,.section-head,.panel-head { justify-content:space-between; flex-wrap:wrap }
+header { margin-bottom:30px }
+h1,h2,h3,p,ul,pre { margin:0 }
+h1 { font-size:clamp(28px,3vw,40px); line-height:1.15; letter-spacing:-.035em; margin:9px 0 }
+h2,.panel-title { font-size:22px; letter-spacing:-.025em }
+h3,.ev-form-hint { font-size:18px; font-weight:650 }
+.site-url { color:var(--sub); font-size:15px }
+.badge,.ev-type-badge { border-radius:24px; padding:5px 12px; background:#3a2d57; color:#dfc8ff; font-size:13px; font-weight:500 }
+.badge::before { content:""; display:inline-block; width:7px; height:7px; background:currentColor; border-radius:50%; margin-right:8px; vertical-align:2px }
+.badge[data-status=approved] { background:#173736; color:#81e7c7 }
+.badge[data-status=pending],.cabinet-notice { color:#ffda99; background:#392c2b }
+.badge[data-status=rejected],.err,.fail-reason { color:#ffaebe }
+.card,.widget-card,.ev-card,.evform,.fail-list li {
+  min-width:0; background:var(--surface); border:1px solid var(--line); border-radius:19px;
+  padding:clamp(18px,2vw,28px);
+}
+.metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; margin-bottom:30px }
+.stat { gap:16px; color:var(--sub); padding:20px; font-size:14px }
+.stat strong { display:block; font-size:28px; color:white; line-height:1.25; letter-spacing:-.04em; font-variant-numeric:tabular-nums }
+.stat svg { background:#392956; color:#d5adff; padding:11px; width:46px; height:46px; border-radius:14px }
+.stat:nth-child(2) svg { background:#1b3941; color:#74e0db }
+.stat:nth-child(3) svg { background:#412644; color:#ffabdb }
+.section-head,.panel-title,.panel-head { margin-bottom:14px }
+.panel-head .panel-title,.assign .section-head { margin-bottom:0 }
+.fairy-block { display:grid; grid-template-columns:minmax(240px,34%) minmax(0,1fr); gap:18px; margin:18px 0 }
+.fairy-block:has(.studio:not(.compact)) { grid-template-columns:100% }
+.assign { display:flex; flex-direction:column; gap:14px }
+.assign .form-line { margin-top:auto }
+.link { font-size:14px; color:var(--lilac) }
+.link:hover { text-decoration:underline }
+ul { padding:0; list-style:none }
+.chk-list,.widget-list,.evlist,.fail-list { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; margin:16px 0 }
+.chk-list { gap:8px; margin:3px 0 10px }
+.chk-list label { display:flex; align-items:center; gap:12px; padding:13px; border-radius:13px; background:#16132a; border:1px solid var(--line) }
+.chk-list label:has(:checked) { background:#2b2044; border-color:#79589c }
+.event-copy { flex:1; min-width:0 }
+.phrase-preview { color:var(--sub); display:block; font-size:14px; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; margin-top:3px }
+.embed { margin-top:18px; padding:18px 24px }
+summary { font-weight:600; color:#e4d3ff }
+.embed p { margin-top:12px }
+code,pre { font:14px/1.6 Consolas,monospace; color:#d9bdff; user-select:all }
+pre { margin:12px 0; background:var(--field); padding:14px; border-radius:12px; white-space:pre-wrap; overflow-wrap:anywhere }
+.muted,.ev-pos,.fail-time,.fail-blocker,.fail-detail,.form-line span { color:var(--sub); font-size:14px }
+.new-site,.waiting { display:flex; align-items:center; gap:28px; margin-bottom:24px }
+.new-site > div:last-child { flex:1; min-width:0 }
+.welcome,.waiting { padding:clamp(20px,4vw,60px); background:radial-gradient(ellipse at 12% 50%,#432864,transparent 58%),var(--surface) }
+.welcome { margin:10vh auto 0 }
+.welcome-art { width:28%; max-width:220px; aspect-ratio:1; background:var(--welcome-body) center/100% no-repeat,var(--welcome-wings) left center/600% 100% no-repeat }
+.new-site p,.waiting p { margin:12px 0 20px; max-width:52ch }
+.new-site label { display:block; margin-bottom:7px }
+.form-line,.widget-card-actions,.ev-card-actions,.evform-actions,.pos-row,.pos-inline { flex-wrap:wrap }
+.form-line input { flex:1 1 190px }
+input:not([type=checkbox],[type=radio]),select,textarea { width:100%; background:var(--field); border:1px solid #49425f; border-radius:10px; padding:11px 13px; max-width:100% }
+input::placeholder,textarea::placeholder { color:#a49bb9 }
+input[type=checkbox],input[type=radio] { accent-color:var(--lilac); width:18px; height:18px; margin:0; flex-shrink:0 }
+input[type=file]::file-selector-button { color:var(--ink); background:#3a3056; border:0; border-radius:7px; padding:7px 12px; margin-right:12px; cursor:pointer }
+textarea { min-height:90px; resize:vertical }
+.btn { border:1px solid #54466e; border-radius:11px; background:#2c2442; padding:10px 17px; font-weight:600; font-size:14px }
+.btn:hover:not(:disabled) { background:#41345b; border-color:#a489cd }
+.btn.primary { background:#d1acff; color:#241439; border-color:transparent }
+.btn.primary:hover:not(:disabled) { background:#e2caff }
+.btn.sm { padding:8px 14px }
+.btn.danger { color:#ffa4b6; background:transparent; border-color:#653951 }
+.btn.danger:hover:not(:disabled) { background:#49263f }
+.ev-card { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap }
+.ev-card-main { flex:1 1 230px; min-width:0 }
+.ev-type-badge { display:inline-block; font-size:12px; padding:3px 9px; max-width:40% }
+.ev-card code { margin-right:12px }
+.ev-phrase,.widget-preview,.widget-link,.widget-card p { margin-top:9px; white-space:pre-line }
+.editing { border-color:#b592f1 }
+.widget-card strong { font-size:18px }
+.widget-card-actions { margin-top:16px }
+.widget-stats { background:#16122b; padding:10px 14px; border-radius:10px; color:#dcc4fc }
+.evform,.widget-edit-form,.ev-field,.pos-label { display:flex; flex-direction:column; min-width:0; gap:14px }
+.evform { margin-top:20px }
+.evform > button,.widget-edit-form > button { align-self:flex-start }
+.ev-field,.pos-label { gap:6px }
+fieldset { min-width:0; margin:0; border:1px solid #49425f; border-radius:14px; padding:16px }
+legend { padding:0 6px }
+.pos-row,.pos-inline,.radio-row { display:flex; align-items:center; gap:10px }
+.pos-label { flex:1 1 350px; align-items:stretch }
+.pos-inline input[type=number] { width:88px }
+.pos-inline select { width:auto }
+.radio-row { margin:5px 0 }
+.cabinet-notice { padding:12px 16px; margin-bottom:18px; border-radius:12px }
+.fail-time { display:block; margin-bottom:6px }
+.fail-fairy { font-weight:600 }
+.fail-detail,.fail-blocker { margin-top:8px }
+@media(max-width:1100px) {
+  .workspace { grid-template-columns:214px minmax(0,1fr) }
+  .rail { padding:22px 12px }
+  .stat { align-items:start; flex-direction:column; gap:8px; padding:14px }
+  .brand { font-size:20px }
+  .metrics { gap:10px }
+  .fairy-block { grid-template-columns: minmax(210px,32%) minmax(0,1fr) }
+}
+@media(max-width:900px) {
+  .workspace { display:block }
+  .rail { position:static; height:auto; overflow:visible; display:grid; grid-template-columns:1fr auto; gap:14px; padding:16px 5%; border:0; border-bottom:1px solid var(--line) }
+  .sites,nav { grid-column:1/-1; min-width:0 }
+  .sites label { display:none }
+  .switcher { margin:0 }
+  nav { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  nav button { justify-content:center; padding:10px 5px; font-size:14px; gap:6px }
+  .account { grid-area:1/2; margin:0; border:0; padding:0; display:flex; align-items:center }
+  .exit { padding:6px; gap:6px; font-size:14px }
+  main { padding:24px 5% 48px }
+}
+@media(max-width:680px) {
+  .fairy-block { grid-template-columns:minmax(0,1fr) }
+  .count,.plan,nav svg,.stat svg { display:none }
+  nav button { font-size:13px; padding:8px 1px }
+  .metrics { gap:6px; margin-bottom:20px }
+  .stat { font-size:12px; padding:11px 9px; border-radius:13px }
+  .stat div { display:flex; flex-direction:column-reverse; gap:4px }
+  .stat strong { font-size:20px }
+  .chk-list label { display:grid; grid-template-columns:auto minmax(0,1fr); gap:5px 10px }
+  .chk-list input { grid-row:span 2 }
+  .chk-list .ev-type-badge { max-width:100%; justify-self:start }
+  .new-site,.waiting { display:block; margin-top:0 }
+  .welcome-art { width:120px; margin:0 auto 15px }
+  .embed { padding:16px }
+  .brand { font-size:18px; gap:4px; padding:0 }
+  .brand svg { width:28px }
+  .ev-type-badge { max-width:100% }
+  header { gap:12px; margin-bottom:20px }
 }
 </style>

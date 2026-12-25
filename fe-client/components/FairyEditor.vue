@@ -78,6 +78,7 @@ async function save() {
     </div>
     <div v-if="!open" class="summary">
       <strong>{{ fairy?.name }}</strong>
+      <small>{{ bodies.find(c => c.key === body)?.label }} · {{ wingSets.find(c => c.key === wings)?.label }}</small>
       <span v-if="saved" role="status">Сохранено</span>
       <button type="button" @click="reset">Изменить образ</button>
     </div>
@@ -107,20 +108,24 @@ async function save() {
 </template>
 
 <style scoped>
-.studio { display:grid; grid-template-columns:minmax(0, 2fr) minmax(0, 3fr); gap:18px; align-items:center; container-type:inline-size }
-.stage { border-radius:18px; background:radial-gradient(ellipse at 50% 43%, #665280, #28243e 58%, #171725); }
-.figure { position:relative; aspect-ratio:1; margin:auto; max-width:320px }
+.studio { display:grid; grid-template-columns:minmax(0, 2fr) minmax(0, 3fr); gap:24px; align-items:center; container-type:inline-size }
+.stage { position:relative; isolation:isolate; display:grid; place-items:center; align-self:stretch; overflow:hidden; border-radius:16px; background:radial-gradient(ellipse at 50% 43%,#724ca1,#402b62 48%,#261d43 86%) }
+.stage::before,.stage::after { content:""; position:absolute; inset:24% -15%; border:1px solid #e8baff42; border-radius:50%; transform:rotate(26deg); z-index:-1 }
+.stage::after { transform:rotate(-26deg); border-color:#bea8ff38 }
+.figure::before { content:"✦"; position:absolute; top:10%; left:11%; color:#fff9; text-shadow:42px 130px 3px #ab93ff,120px 25px 6px white,80px -6px 6px #ffffff90 }
+
+.figure { position:relative; width:100%; aspect-ratio:1; margin:auto; max-width:330px; filter:drop-shadow(0 6px 14px #1e0e4266) }
 .figure img,.flight { position:absolute; inset:0; width:100%; height:100% }
 .flight,.wings { background-size:600% 100% }
 .flight { animation:flap 275ms steps(6,jump-none) infinite alternate }
 @keyframes flap { to { background-position:100% 0 } }
 @media(prefers-reduced-motion:reduce) { .flight { animation:none } }
 fieldset { border:0; margin:0; padding:0; min-width:0 }
-h3 { margin:0 0 12px }
+h3 { margin:0 0 12px; font-size:22px }
 label,.group { display:block; font-size:14px; margin-top:14px }
-input { display:block; width:100%; box-sizing:border-box; margin-top:6px; background:#14151d; border:1px solid #525264; color:white; padding:10px; border-radius:9px }
-.choices { display:grid; grid-template-columns:repeat(auto-fit,minmax(42px,1fr)); gap:5px; margin-top:6px }
-button { cursor:pointer; padding:9px 12px; color:#eeeaff; background:#292938; border:1px solid #49465a; border-radius:10px }
+input { font:inherit; display:block; width:100%; box-sizing:border-box; margin-top:6px; background:#141126; border:1px solid #49425f; color:white; padding:10px; border-radius:9px }
+.choices { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; margin-top:6px }
+button { font:inherit; font-size:14px; cursor:pointer; padding:10px 15px; color:#eeeaff; background:#2c2442; border:1px solid #54466e; border-radius:10px }
 button:hover:not(:disabled) { border-color:#c3aaff }
 button:disabled { opacity:.4; cursor:default }
 .choices button { max-width:70px; padding:0; overflow:hidden }
@@ -131,10 +136,20 @@ p,small,.summary span { color:#bfb9d8; font-size:13px }
 small { display:block; margin-top:8px }
 [role=alert] { color:#ffb4bb }
 .save { background:#ccb5ff; color:#231839; font-weight:700; margin-right:6px }
-.compact { grid-template-columns:96px 1fr }
-.summary { display:flex; flex-wrap:wrap; gap:10px; align-items:center; overflow-wrap:anywhere; min-width:0 }
+.compact { display:flex; flex-direction:column; gap:15px; padding:16px; align-self:start }
+.compact .stage { min-height:178px }
+.compact .figure { max-width:242px }
+.summary strong { font-size:21px; line-height:1.2 }
+.summary small { margin:0 }
+.summary button { width:100%; font-weight:600; margin-top:5px }
+
+.summary { display:flex; flex-direction:column; gap:6px; align-items:center; overflow-wrap:anywhere; min-width:0; width:100%; text-align:center }
 @container (max-width:510px) {
   .studio:not(.compact) > * { grid-column:1/-1 }
   .figure { max-width:190px }
+  .save { margin-bottom:6px }
+}
+@container (max-width:325px) {
+  .choices { grid-template-columns:repeat(5,minmax(0,1fr)) }
 }
 </style>
