@@ -1,3 +1,5 @@
+SET NAMES utf8mb4;
+
 CREATE TABLE users (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   fairy_plan ENUM('free','paid') NOT NULL DEFAULT 'free',

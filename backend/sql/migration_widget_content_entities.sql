@@ -1,3 +1,5 @@
+SET NAMES utf8mb4;
+
 -- MySQL 8+. Раздельные виджеты (текст / опрос / видео), привязка к событиям, статистика.
 -- docker compose exec -T mysql mysql -uwidget -pwidget_secret widget_app < backend/sql/migration_widget_content_entities.sql
 

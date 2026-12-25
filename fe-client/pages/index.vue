@@ -9,7 +9,6 @@ const faces = ["Слива","Изумруд","Киноварь","Индиго","
 const wings = ["Сирень","Сумерки","Нефрит","Ваниль","Янтарь","Коралл","Фиалка","Роза","Солнце","Лагуна","Мята","Лаванда","Персик","Полночь","Жемчуг","Кристалл","Золото","Аврора","Патина","Лёд"];
 const face = ref(9);
 const wing = ref(16);
-const surveyOpen = ref(true);
 const stage = ref<HTMLElement>();
 const model = ref<HTMLElement>();
 const flight = ref<HTMLElement>();
@@ -85,7 +84,7 @@ function choose(type: string, id: number) {
         </svg>MyLittleFairy
       </NuxtLink>
       <nav aria-label="Разделы страницы">
-        <a href="#demo">Возможности</a>
+        <a href="#attention">Возможности</a>
         <a href="#stats">Аналитика</a>
         <a href="#setup">Подключение</a>
         <a href="#faq">Вопросы</a>
@@ -98,7 +97,7 @@ function choose(type: string, id: number) {
     <div class="hero" @pointermove="moveAway" @pointerleave="resetPosition" @pointercancel="resetPosition">
       <div class="copy">
         <h1>Добавьте <em>магии</em><br />своему бизнесу</h1>
-        <p>Проводите опросы, рассказывайте об акциях, показывайте фото и видео. Узнавайте, что действительно интересует ваших посетителей.</p>
+        <p>Проводите опросы, рассказывайте об акциях, показывайте видео. Узнавайте, что действительно интересует ваших посетителей.</p>
         <div class="actions">
         <ClientOnly>
           <NuxtLink class="start" :to="loggedIn ? '/cabinet' : '/register'">
@@ -106,7 +105,7 @@ function choose(type: string, id: number) {
           </NuxtLink>
           <template #fallback><NuxtLink class="start" to="/register">Начать бесплатно →</NuxtLink></template>
         </ClientOnly>
-        <a href="#demo" class="try">Попробовать ↓</a>
+        <a href="#attention" class="try">Узнать больше ↓</a>
         </div>
       </div>
       <div ref="stage" class="stage">
@@ -120,9 +119,6 @@ function choose(type: string, id: number) {
             <div class="sprite" :style="{ backgroundImage: sprite }"></div>
           </div>
         </div>
-        <Transition name="fade">
-          <LandingSurvey v-if="surveyOpen" class="hero-poll" question="Как вам наш сервис?" @done="surveyOpen = false" />
-        </Transition>
       </div>
       <section aria-label="Примерка образов">
         <div v-for="row in rows" :key="row.type" class="picker" role="group" :aria-label="row.title">
@@ -168,9 +164,6 @@ nav a,.try { color:#eee2ff; font-weight:500 }
 nav a:hover,.try:hover { color:#d19aff }
 .try { white-space:nowrap }
 .model { transition:transform .65s cubic-bezier(.18,.7,.23,1) }
-.fade-leave-active { transition:opacity .32s,transform .32s }
-.fade-leave-to { opacity:0; transform:translateY(-12px) }
-.hero-poll { position:absolute; z-index:1; left:0; top:40% }
 .copy,section { min-width:0; position:relative; z-index:1 }
 .copy { align-self:end }
 h1 { font-size:clamp(36px,5.25vw,86px); line-height:1.04; letter-spacing:-.055em; margin:0 }
@@ -225,7 +218,6 @@ button:disabled { opacity:.28; cursor:default }
 @media (max-width:1100px) {
   .picker { display:block }
   .label { display:flex; gap:8px; align-items:baseline; margin-bottom:6px }
-  .hero-poll { top:68% }
   nav { gap:16px; font-size:14px }
 }
 @media (max-width:800px) {
@@ -240,10 +232,9 @@ button:disabled { opacity:.28; cursor:default }
   h1 { font-size:clamp(32px,10vw,55px) }
   p { font-size:16px; margin:16px auto }
   .start { margin:0 }
-  .stage { width:100%; max-width:430px; margin:16px 0 106px }
-  .hero-poll { left:50%; top:100%; translate:-50% 0 }
+  .stage { width:100%; max-width:430px; margin:16px 0 28px }
   section { margin:0 }
   .choices { grid-template-columns:repeat(7,1fr); gap:7px }
 }
-@media (prefers-reduced-motion:reduce) { .wings { animation:none } .model { transform:none !important } .fade-leave-active,.portrait,.sprite { transition:none } }
+@media (prefers-reduced-motion:reduce) { .wings { animation:none } .model { transform:none !important } .portrait,.sprite { transition:none } }
 </style>

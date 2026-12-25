@@ -3,19 +3,6 @@ import { computed, ref } from "vue";
 
 const { $store: store } = useNuxtApp();
 const loggedIn = computed(() => Boolean(store.state.token));
-const examples = [
-  { title: "Акция", text: "Предложите скидку в тот момент, когда посетитель выбирает товар." },
-  { title: "Видео", text: "Покажите товар крупным планом. Посетитель сам запускает ролик и может остановить его в любой момент." },
-  { title: "Опрос", text: "Узнайте, как посетители оценивают новинку. Им достаточно выбрать одну из пяти звёзд." },
-];
-const active = ref(0);
-const answered = ref(false);
-const promo = ref(false);
-function select(i: number) {
-  active.value = i;
-  promo.value = answered.value = false;
-}
-
 const series = [
   { label: "Показы", data: [96,142,123,176,203,281,219] },
   { label: "Досмотры", data: [35,59,48,80,104,121,108] },
@@ -38,37 +25,10 @@ const questions = [
 
 <template>
   <div class="details">
-    <section id="demo" class="split">
-      <div class="stop intro-stop" data-flight><span>Посмотрим, как я работаю в магазине цветов?</span></div>
-      <div>
-        <div class="eyebrow">Интерактивный пример</div>
-        <h2>Что умеет <em>ваша фея?</em></h2>
-        <p>Попробуйте три сценария в цветочном магазине. Фея сохранит образ, который вы выбрали выше.</p>
-        <div class="switch" role="group" aria-label="Сценарий">
-          <button v-for="(item,i) in examples" :key="item.title" :aria-pressed="active === i" @click="select(i)">{{ item.title }}</button>
-        </div>
-        <p class="hint">{{ examples[active].text }}</p>
-      </div>
-      <div class="shop">
-        <div class="browser"><i></i><i></i><i></i><span>Цветочная мастерская</span></div>
-        <div class="shopfront">
-          <div class="offer">
-            <template v-if="active === 0">
-              <strong>{{ promo ? "Ваш промокод" : "−20% на пионы" }}</strong>
-              <b v-if="promo" role="status">PION20</b>
-              <button class="pill" @click="promo = !promo">{{ promo ? "Вернуться" : "Получить промокод" }}</button>
-            </template>
-            <template v-else-if="active === 1">
-              <strong>Букет недели</strong>
-              <video controls playsinline muted preload="metadata" poster="/landing/bouquet.webp" src="/landing/bouquet.mp4" aria-label="Букет из розовых и белых пионов"></video>
-            </template>
-            <LandingSurvey v-else-if="!answered" question="Как вам букет?" @done="answered = true" />
-            <button v-else class="pill" @click="answered = false">Повторить опрос</button>
-          </div>
-          <div class="stop shop-stop" :class="{ silent: active !== 0 || promo }" data-flight><span>Покажу скидку и подарю промокод!</span></div>
-        </div>
-        <div class="caption">Демо · ответы и переходы не сохраняются</div>
-      </div>
+    <section id="attention">
+      <div class="stop attention-stop" data-flight><span>Расскажу о скидке, когда гость выбирает товар!</span></div>
+      <h2>Ваши акции <em>не останутся незамеченными</em></h2>
+      <p>Посетители привыкли пролистывать баннеры. Фея помогает преодолеть баннерную слепоту — она появляется в нужный момент и привлекает внимание к вашему предложению.</p>
     </section>
 
     <section id="stats" class="split">
@@ -144,21 +104,15 @@ p { font-size:clamp(17px,1.35vw,21px); line-height:1.55; color:#dfd7f0; margin:2
 .hint { color:#c2b5dc; font-size:16px; margin-bottom:0 }
 button,summary { cursor:pointer; font:inherit; color:inherit }
 button { border:0; padding:0; background:none }
-.switch { display:flex; gap:6px; flex-wrap:wrap }
-.switch button { border-radius:30px; border:1px solid #ffffff40; padding:10px clamp(13px,1.45vw,22px) }
-.switch button[aria-pressed=true],.pill { color:#211034; background:#dbb8ff }
 button:hover,.pill:hover { filter:brightness(1.13) }
 .pill { display:inline-block; text-decoration:none; padding:12px 19px; border-radius:30px; font-weight:650 }
-.shop,.report { border-radius:26px; overflow:hidden; background:linear-gradient(125deg,#30234c,#1c1536); border:1px solid #c09aff44 }
-.browser,.caption { display:flex; align-items:center; padding:14px 18px; font-size:14px; color:#dfd4f7; gap:5px }
-.browser i { width:8px; height:8px; background:#d8baff75; border-radius:50% }
-.browser span { padding-left:10px }
+#attention { text-align:center; background:radial-gradient(ellipse at center,#7139b038,transparent 72%) }
+#attention h2 { max-width:19em; margin:auto }
+#attention p { max-width:38em; margin:24px auto 0; text-wrap:balance }
+.attention-stop { left:86%; top:0 }
+.report { border-radius:26px; overflow:hidden; background:linear-gradient(125deg,#30234c,#1c1536); border:1px solid #c09aff44 }
+.caption { display:flex; align-items:center; padding:14px 18px; font-size:14px; color:#dfd4f7; gap:5px }
 .caption { justify-content:center; font-size:13px; text-align:center }
-.shopfront { position:relative; min-height:340px; aspect-ratio:1.55; width:100%; background:linear-gradient(0deg,#1209229c,transparent 90%),url('/landing/bouquet.webp') center/cover }
-.offer { position:absolute; left:6%; bottom:12%; display:grid; gap:12px; justify-items:start; max-width:58% }
-.offer strong { font:500 clamp(23px,2.4vw,38px)/1.1 Georgia,serif; text-shadow:0 2px 8px #170e20 }
-.offer b { font-size:24px; letter-spacing:.12em }
-.offer video { width:100%; border-radius:12px; aspect-ratio:1.5; background:#130b26 }
 /* Flight stops are measured in document order, independently of the moving figure. */
 section,footer,li { position:relative }
 .stop { position:absolute; width:clamp(94px,10vw,148px); aspect-ratio:1; pointer-events:none; transform:translate(-50%,-50%) }
@@ -170,17 +124,14 @@ section,footer,li { position:relative }
   box-shadow:0 6px 20px #10092055,inset 0 0 14px #c797ff21;
   line-height:1.35; text-align:left; text-wrap:balance; visibility:hidden;
 }
-.stop.talking:not(.silent) span { animation:say 5.5s both }
+.stop.talking span { animation:say 5.5s both }
 @keyframes say {
   0%,100% { opacity:0; visibility:hidden; translate:0 5px }
   6%,91% { opacity:1; visibility:visible; translate:0 0 }
 }
-.shop-stop { left:82%; top:27%; width:29% }
-.shop-stop span { max-width:min(200px,19vw) }
 .step-stop span { max-width:min(178px,16vw); top:36%; font-size:14px }
 .end-stop span { left:90%; right:auto; border-radius:17px 17px 17px 3px; max-width:min(174px,15vw) }
 .stats-stop { left:50%; top:4% }
-.intro-stop { display:none }
 .setup-stop { left:87%; top:7% }
 .step-stop { left:80%; top:-8px; width:clamp(86px,8vw,116px) }
 .faq-stop { left:34%; top:68% }
@@ -221,26 +172,20 @@ footer a:last-child { display:block; color:#dcccf5; text-decoration:none; width:
   .split,ol { display:flex; flex-direction:column; align-items:stretch; gap:30px }
   #faq { align-items:stretch }
   .details { max-width:560px }
-  .shopfront { min-height:310px }
-  .offer { bottom:7%; max-width:85% }
-  .offer video { width:100% }
   .stop { width:clamp(74px,20vw,102px) }
   .stop span { max-width:min(190px,48vw); font-size:14px; padding:9px 11px }
   .end-stop span { left:auto; right:91%; border-radius:17px 17px 3px 17px }
-  .shop-stop { left:82%; top:21%; width:min(32%,120px) }
-  .shop-stop span { max-width:min(175px,44vw) }
   ol { gap:64px }
-  .intro-stop,.stats-stop,.setup-stop { display:block; left:82%; top:6px }
+  .attention-stop,.stats-stop,.setup-stop { display:block; left:82%; top:6px }
   .step-stop { left:85%; top:0; width:62px }
   .faq-stop { left:82%; top:6px }
   .end-stop { left:82%; top:49px }
   #faq h2 { max-width:76% }
   footer { padding-top:108px }
-  .offer:has(video) { max-width:min(70%,275px) }
   .metrics button { font-size:13px }
 }
 @media(prefers-reduced-motion:reduce) {
   .bars i { transition:none }
-  .stop.talking:not(.silent) span { animation:none }
+  .stop.talking span { animation:none }
 }
 </style>

@@ -1,3 +1,5 @@
+SET NAMES utf8mb4;
+
 -- MySQL 8+ only (не PostgreSQL). Применить:
 --   docker compose exec -T mysql mysql -uwidget -pwidget_secret widget_app < backend/sql/migration_action_types_and_media.sql
 -- Типы действий, медиа-контент, опросы.

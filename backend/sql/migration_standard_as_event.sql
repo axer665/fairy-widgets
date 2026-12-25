@@ -1,3 +1,5 @@
+SET NAMES utf8mb4;
+
 -- Стандартное приветствие = событие _standard (как остальные ключи).
 -- После бэкапа. Создаёт строку события и переносит fairy.standard_behavior → fairy_events.
 

@@ -112,7 +112,7 @@
                           <strong>{{ e.event_key === '_standard' ? 'Приветствие' : e.event_key }}</strong>
                           <span class="phrase-preview">{{ eventPreviewText(e) }}</span>
                         </span>
-                        <span class="ev-type-badge">{{ e.action_type_label || "Текст" }}</span>
+                        <span class="ev-type-badge">{{ actionLabels[e.action_type] ?? e.action_type_label ?? "Текст" }}</span>
                       </label>
                     </li>
                   </ul>
@@ -145,7 +145,7 @@
               <li v-for="e in a.events" :key="e.id" class="ev-card" :class="{ editing: editingEventId(a.id) === e.id }">
                 <div class="ev-card-main">
                   <code>{{ e.event_key }}</code>
-                  <span class="ev-type-badge">{{ e.action_type_label || "Текст" }}</span>
+                  <span class="ev-type-badge">{{ actionLabels[e.action_type] ?? e.action_type_label ?? "Текст" }}</span>
                   <p class="ev-phrase">{{ eventPreviewText(e) }}</p>
                   <span class="ev-pos">{{ formatEventPosition(e.position) }}</span>
                 </div>
@@ -173,7 +173,7 @@
               <label class="ev-field">
                 Тип действия
                 <select v-model="eventForms[a.id].action_type" :disabled="eventForms[a.id].key === '_standard'">
-                  <option v-for="t in actionTypes" :key="t.code" :value="t.code">{{ t.label }}</option>
+                  <option v-for="t in actionTypes" :key="t.code" :value="t.code">{{ actionLabels[t.code] ?? t.label }}</option>
                 </select>
               </label>
               <input
@@ -692,11 +692,15 @@ const welcomeStyle = {
   "--welcome-wings": `url("${artBase}wings-normal-1.webp")`,
 };
 
-const actionTypes = ref<ActionTypeRow[]>([
-  { code: "text", label: "Текст" },
-  { code: "survey", label: "Опрос удовлетворённости" },
-  { code: "video", label: "Видео" },
-]);
+// Older SQL imports may have misencoded labels. Codes and order still come from the API.
+const actionLabels: Record<ActionTypeCode, string> = {
+  text: "Текст",
+  survey: "Опрос удовлетворённости",
+  video: "Видео",
+};
+const actionTypes = ref<ActionTypeRow[]>(
+  (Object.keys(actionLabels) as ActionTypeCode[]).map(code => ({ code, label: actionLabels[code] })),
+);
 
 const apps = ref<AppRow[]>([]);
 const siteUrl = ref("");

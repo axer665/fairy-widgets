@@ -107,7 +107,7 @@ export function useLandingFlight(stage: Ref<HTMLElement | undefined>, flight: Re
     const dt = previousTime ? Math.min(time - previousTime, 24) : 16;
     previousTime = time;
     current = clamp(current, origin.scroll, stops[stops.length - 1].scroll);
-    current += (goal - current) * (1 - Math.exp(-dt / 125));
+    current += (goal - current) * (1 - Math.exp(-dt / 165));
     if (Math.abs(goal - current) < 1.5) current = goal;
     else schedule();
 
