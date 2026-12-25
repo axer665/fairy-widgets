@@ -28,9 +28,14 @@ export default defineNuxtConfig({
     "/login": { redirect: "/?auth=login" },
     "/register": { redirect: "/?auth=register" },
   },
-  /** Разрешённые значения quality для <NuxtImg> / IPX (см. предупреждение в dev). */
-  images: {
-    qualities: [75, 88],
+  typescript: {
+    tsConfig: {
+      compilerOptions: {
+        types: ["node"],
+        // Vuex 4 exposes its declarations outside the package exports map.
+        paths: { vuex: ["../node_modules/vuex/types/index.d.ts"] },
+      },
+    },
   },
   devtools: { enabled: false },
   devServer: {
@@ -39,9 +44,7 @@ export default defineNuxtConfig({
   },
   vite: {
     server: {
-      host: "0.0.0.0",
       strictPort: true,
-      port: 3000,
       // Абсолютные URL ассетов / HMR за прокси, иначе клиент лезет на :5173 / внутренний хост
       origin: dockerDev ? devOrigin : undefined,
       allowedHosts: dockerDev ? true : undefined,

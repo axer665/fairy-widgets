@@ -96,3 +96,12 @@ button.danger {
 .auth-bar button {
   margin-left: 8px;
 }
+#plans { display:flex; flex-wrap:wrap; align-items:end; gap:12px; margin-bottom:30px }
+#plans label { min-width:0; flex:1 1 190px; margin:0 }
+#plans select { width:100%; margin-top:6px; padding:10px; background:#1f222a; color:white; border:1px solid #474353; border-radius:8px }
+#plans button:disabled { opacity:.5; cursor:default }
+#plan-status { flex-basis:100% }
+#plans label[hidden] { display:none }
+input[type=date] { color-scheme:dark; max-width:100%; min-width:0 }
+#plan-requests label { display:block; margin-top:12px; font-size:.92rem }
+#plan-requests input { display:block; margin-top:5px; width:190px }

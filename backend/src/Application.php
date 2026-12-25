@@ -17,6 +17,7 @@ use App\MediaStorage;
 use App\Http\Request;
 use App\Http\Response;
 use App\Middleware\AuthMiddleware;
+use App\Middleware\PlanGuard;
 use App\Middleware\CorsTrackMiddleware;
 use App\Middleware\CorsWidgetPublicMiddleware;
 use App\Middleware\JsonBodyMiddleware;
@@ -44,6 +45,10 @@ final class Application
         $modAuth = new ModeratorAuthMiddleware($secret);
 
         $authCtrl = new AuthController($this->db, $secret);
+        $payments = new Controller\PaymentController($this->db, YooKassa::configured($appUrl));
+        $this->router->add('POST', '/api/payments/checkout', $payments->checkout(...), [$json,$auth]);
+        $this->router->add('POST', '/api/payments/check', $payments->check(...), [$json,$auth]);
+        $this->router->add('POST', '/api/payments/yookassa', $payments->notify(...), [$json]);
         $appCtrl = new ApplicationController($this->db, $appUrl);
         $fairyCtrl = new FairyController($this->db);
         $modCtrl = new ModeratorController($this->db);
@@ -60,8 +65,10 @@ final class Application
         $this->router->add('POST', '/api/login', $authCtrl->login(...), [$json, $log]);
 
         $this->router->add('GET', '/api/me', $authCtrl->me(...), [$json, $auth, $log]);
+        $this->router->add('POST', '/api/plan-requests', $appCtrl->requestPlan(...), [$json, $auth, $log]);
+        $this->router->add('PUT', '/api/plan-priority', $appCtrl->prioritize(...), [$json, $auth, $log]);
         $this->router->add('GET', '/api/applications', $appCtrl->list(...), [$json, $auth, $log]);
-        $this->router->add('POST', '/api/applications', $appCtrl->create(...), [$json, $auth, $log]);
+        $this->router->add('POST', '/api/applications', $appCtrl->create(...), [$json, $auth, new PlanGuard($this->db, 'sites'), $log]);
         $this->router->add(
             'GET',
             '/api/applications/{id}/fairies',
@@ -97,7 +104,7 @@ final class Application
             'POST',
             '/api/applications/{id}/events',
             $widgetEventCtrl->create(...),
-            [$json, $auth, $log],
+            [$json, $auth, new PlanGuard($this->db, 'events'), $log],
         );
         $this->router->add(
             'DELETE',
@@ -116,13 +123,13 @@ final class Application
             'POST',
             '/api/applications/{id}/text-widgets',
             $widgetContentCtrl->createText(...),
-            [$json, $auth, $log],
+            [$json, $auth, new PlanGuard($this->db, 'text'), $log],
         );
         $this->router->add(
             'PUT',
             '/api/applications/{id}/text-widgets/{widgetId}',
             $widgetContentCtrl->updateText(...),
-            [$json, $auth, $log],
+            [$json, $auth, new PlanGuard($this->db, 'text'), $log],
         );
         $this->router->add(
             'DELETE',
@@ -140,13 +147,13 @@ final class Application
             'POST',
             '/api/applications/{id}/survey-widgets',
             $widgetContentCtrl->createSurvey(...),
-            [$json, $auth, $log],
+            [$json, $auth, new PlanGuard($this->db, 'survey'), $log],
         );
         $this->router->add(
             'PUT',
             '/api/applications/{id}/survey-widgets/{widgetId}',
             $widgetContentCtrl->updateSurvey(...),
-            [$json, $auth, $log],
+            [$json, $auth, new PlanGuard($this->db, 'survey'), $log],
         );
         $this->router->add(
             'DELETE',
@@ -164,13 +171,13 @@ final class Application
             'POST',
             '/api/applications/{id}/video-widgets',
             $widgetContentCtrl->createVideo(...),
-            [$json, $auth, $log],
+            [$json, $auth, new PlanGuard($this->db, 'video'), $log],
         );
         $this->router->add(
             'PUT',
             '/api/applications/{id}/video-widgets/{widgetId}',
             $widgetContentCtrl->updateVideo(...),
-            [$json, $auth, $log],
+            [$json, $auth, new PlanGuard($this->db, 'video'), $log],
         );
         $this->router->add(
             'DELETE',
@@ -188,7 +195,7 @@ final class Application
             'POST',
             '/api/applications/{id}/media',
             $mediaCtrl->upload(...),
-            [$auth, $log],
+            [$auth, new PlanGuard($this->db, 'media'), $log],
         );
         $this->router->add(
             'DELETE',
@@ -203,6 +210,9 @@ final class Application
             [$auth, $log],
         );
 
+        $this->router->add('PUT', '/api/mod/clients/{id}/plan-request', $modCtrl->decidePlan(...), [$json, $modAuth, $log]);
+        $this->router->add('PUT', '/api/mod/clients/{id}/plan', $modCtrl->changePlan(...), [$json, $modAuth, $log]);
+        $this->router->add('GET', '/api/applications/{id}/analytics', (new Controller\AnalyticsController($this->db))->report(...), [$json, $auth, $log]);
         $this->router->add('GET', '/api/mod/applications', $modCtrl->list(...), [$json, $modAuth, $log]);
         $this->router->add(
             'PUT',

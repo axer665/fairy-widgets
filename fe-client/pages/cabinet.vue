@@ -15,10 +15,10 @@
               {{ site.site_url.replace(/^https?:\/\//i, '') }} · №{{ site.id }} · {{ statusLabel(site.status) }}
             </option>
           </select>
-          <button class="btn plus" type="button" aria-label="Добавить сайт" title="Добавить сайт" @click="adding = !adding">{{ adding ? '×' : '+' }}</button>
+          <button class="btn plus" :disabled="sitesFull" type="button" aria-label="Добавить сайт" title="Добавить сайт" @click="adding = !adding">{{ adding ? '×' : '+' }}</button>
         </div>
       </div>
-      <nav v-if="current?.status === 'approved'" aria-label="Настройки сайта">
+      <nav v-if="current?.status === 'approved' && activeSite(current.id)" aria-label="Настройки сайта">
         <button v-for="item in tabs" :key="item.id" type="button"
           :aria-current="appTab(current.id) === item.id ? 'page' : undefined"
           @click="openSection(current.id, item.id)">
@@ -29,7 +29,7 @@
         </button>
       </nav>
       <div class="account">
-        <div v-if="loaded" class="plan">{{ paid ? "Платный тариф" : "Бесплатный тариф" }}</div>
+        <div v-if="loaded" class="plan">Тариф {{ planName }}</div>
         <button type="button" class="exit" @click="logout">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H4v16h6M10 12h11m-5-5 5 5-5 5"/></svg>
           Выйти
@@ -55,6 +55,64 @@
           </div>
         </form>
 
+        <div v-if="quota" class="quota">
+          <strong>{{ planName }}</strong>
+          <span v-if="paid && planUntil">Действует по {{ planUntil.split("-").reverse().join(".") }} включительно (МСК). Затем — Free.</span>
+          <span v-else-if="paid">Срок окончания не задан</span>
+          <span :class="{reached:sitesFull}">Сайты {{ quota.usage.sites }} из {{ quota.limits.sites }}</span>
+          <button v-if="lastRequest?.status !== 'pending' && (!checkout || !paid || planUntil)" type="button" class="btn"
+            :aria-expanded="choosingPlan" @click="choosingPlan = !choosingPlan; requestError = ''">
+            {{ choosingPlan ? 'Закрыть' : checkout && paid ? 'Продлить тариф' : 'Сменить тариф' }}
+          </button>
+          <div class="site-limits">
+            <strong v-if="current?.status === 'approved' && activeSite(current.id)">Активно на сайте {{ current.site_url }}</strong>
+            <strong v-else>Лимиты на каждый сайт</strong>
+            <div v-for="(label,key) in resources" :key="key">
+              {{ label }}
+              <b v-if="current?.status === 'approved' && activeSite(current.id)" :class="{reached:full(key,current.id)}">
+                {{ siteUsage(key,current.id) }} из {{ quota.limits[key] }}
+              </b>
+              <b v-else>{{ quota.limits[key] }}</b>
+              <small v-if="quota.limits.sites > 1">Всего {{ quota.usage[key] }} из {{ quota.limits.sites * quota.limits[key] }}</small>
+            </div>
+          </div>
+          <small>У каждого сайта свои лимиты. Переносить места между сайтами нельзя. Заявки на проверке занимают место. Приветствие и его виджет не учитываются. Показы без ограничений.</small>
+        </div>
+        <div v-if="paymentMessage" class="plan-box" role="status">
+          {{ paymentMessage }}
+          <button v-if="pendingOrder" type="button" class="btn" :disabled="sendingPlan" @click="checkPayment(pendingOrder)">Проверить оплату</button>
+        </div>
+        <div v-if="(lastRequest && (!checkout || lastRequest.status === 'pending')) || choosingPlan" class="plan-box">
+          <div v-if="lastRequest && !choosingPlan" role="status">
+            Заявка №{{ lastRequest.id }} на {{ tariffs[lastRequest.target_plan].name }}
+            {{ requestStatuses[lastRequest.status] }}
+            <button v-if="lastRequest.status === 'pending'" class="btn" type="button" @click="load()">Обновить статус</button>
+          </div>
+          <form v-if="choosingPlan" @submit.prevent="sendPlanRequest">
+            <h3>{{ checkout && paid ? 'Продлить на месяц' : 'На какой тариф перейти?' }}</h3>
+            <div class="plan-options">
+              <template v-for="(offer,key) in tariffs" :key="key">
+                <label v-if="checkout ? (paid ? key === quota?.plan : key !== 'free') : key !== quota?.plan" :class="{chosen:targetPlan === key}">
+                  <span><input type="radio" v-model="targetPlan" :value="key" required :disabled="sendingPlan">
+                    {{ offer.name }} · {{ offer.price }} ₽/мес.</span>
+                  <small>{{ offer.sites }} · На каждый сайт — {{ offer.perSite }}.</small>
+                  <small v-if="offer.total">Всего — {{ offer.total }}.</small>
+                  <small>{{ offer.details }}</small>
+                </label>
+              </template>
+            </div>
+            <p v-if="checkout" class="muted small">
+              <strong v-if="checkout === 'test'">Тестовый магазин. </strong>
+              Разовая оплата через ЮKassa как физическое лицо. Чек придёт на почту аккаунта.
+              {{ paid ? 'Месяц добавится к оплаченному сроку. Другой тариф можно выбрать после его окончания.' : 'Тариф включится после подтверждения оплаты.' }}
+              Автосписаний нет. Без продления включится Free.
+            </p>
+            <p v-else class="muted small">Модератор укажет срок при подтверждении платного тарифа. После окончания срока автоматически включится Free. Списаний нет. При снижении лимитов лишние элементы приостановятся без удаления.</p>
+            <p v-if="requestError" class="err" role="alert">{{ requestError }}</p>
+            <button class="btn primary" :disabled="sendingPlan || !targetPlan" type="submit">{{ sendingPlan ? 'Отправляем…' : checkout ? 'Оплатить через ЮKassa' : 'Отправить заявку на смену тарифа' }}</button>
+          </form>
+        </div>
+        <p v-if="saveError" class="err" role="alert">{{ saveError }}</p>
         <article v-for="a in apps" v-show="current?.id === a.id" :key="a.id">
           <header>
             <div>
@@ -73,12 +131,18 @@
             <div>
               <h2>{{ a.status === 'pending' ? 'Проверяем ваш сайт' : 'Заявка отклонена' }}</h2>
               <p class="muted">{{ a.status === 'pending' ? 'После проверки здесь появятся конструктор феи, события и код установки.' : 'Проверьте адрес сайта и отправьте новую заявку.' }}</p>
-              <button v-if="a.status === 'rejected'" class="btn primary" @click="adding = true">Новая заявка</button>
+              <button v-if="a.status === 'rejected' && !sitesFull" class="btn primary" @click="adding = true">Новая заявка</button>
             </div>
           </div>
+          <p v-else-if="!activeSite(a.id)" class="card">Сайт приостановлен. Лимит активных сайтов исчерпан. Данные сохранены.
+            <button type="button" class="link" @click="prioritize('sites', a.id)">Сделать активным</button>
+          </p>
           <template v-else>
+          <CabinetAnalytics v-if="paid && current?.id === a.id && appTab(a.id)==='analytics'" :site="a.id" :history="quota?.limits.days ?? 90"/>
+          <p v-if="full('widgets',a.id) && ['text','survey','video'].includes(appTab(a.id))" class="card muted">Достигнут лимит виджетов на этом сайте. Чтобы создать новый, удалите ненужный виджет или смените тариф.</p>
           <div v-show="appTab(a.id) === 'fairies'" class="tab-panel">
-            <div class="metrics" aria-label="Статистика сайта за всё время">
+            <p class="muted small">Статистика за {{ quota?.limits.days ?? 7 }} дней · {{ paid ? "Все типы виджетов" : "Только текстовые виджеты" }}</p>
+            <div class="metrics">
               <div v-for="stat in metrics(a.id)" :key="stat.title" class="card stat">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path :d="stat.icon"/></svg>
                 <div>{{ stat.title }}<strong>{{ stat.value }}</strong></div>
@@ -86,20 +150,21 @@
             </div>
             <div class="section-head">
               <h2>Настройки фей</h2>
-              <button v-if="paid && a.fairies.length" type="button" class="btn secondary" @click="creating[a.id] = !creating[a.id]">
+              <button v-if="!full('fairies',a.id) && a.fairies.length" type="button" class="btn secondary" @click="creating[a.id] = !creating[a.id]">
                 {{ creating[a.id] ? "Отмена" : "+ Добавить фею" }}
               </button>
             </div>
-            <div v-if="(!hasFairy || paid) && (!a.fairies.length || creating[a.id])" class="card">
+            <div v-if="!full('fairies',a.id) && (!a.fairies.length || creating[a.id])" class="card">
               <FairyEditor :app-id="a.id" :paid="paid" @created="finishCreation(a.id)" />
             </div>
-            <p v-else-if="!a.fairies.length" class="card muted">На бесплатном тарифе доступна одна фея. Она уже создана для другого сайта.</p>
+            <p v-else-if="full('fairies',a.id)" class="muted small">На этом сайте заняты все места для фей.</p>
 
             <div v-for="f in a.fairies" :key="f.id" class="fairy-block">
-              <FairyEditor class="card" :app-id="a.id" :paid="paid" :fairy="f" @updated="Object.assign(f, $event)" />
+              <FairyEditor class="card" :app-id="a.id" :paid="paid" :fairy="f" @updated="load()" />
               <div class="card assign">
                 <div class="section-head">
-                  <h3>События феи</h3>
+                  <h3>{{ quota && !quota.active.fairies.includes(f.id) ? 'Фея приостановлена · лимит тарифа или образ Perfect' : 'События феи' }}</h3>
+                  <button v-if="paused('fairies',f.id)" type="button" class="link" @click="prioritize('fairies',f.id)">Сделать активной</button>
                   <button type="button" class="link" @click="setAppTab(a.id,'events')">К событиям →</button>
                 </div>
                 <template v-if="a.events?.length">
@@ -112,7 +177,7 @@
                           <strong>{{ e.event_key === '_standard' ? 'Приветствие' : e.event_key }}</strong>
                           <span class="phrase-preview">{{ eventPreviewText(e) }}</span>
                         </span>
-                        <span class="ev-type-badge">{{ actionLabels[e.action_type] ?? e.action_type_label ?? "Текст" }}</span>
+                        <span class="ev-type-badge"><span v-if="quota && !quota.active.events.includes(e.id)">Пауза · </span>{{ actionLabels[e.action_type] ?? e.action_type_label ?? "Текст" }}</span>
                       </label>
                     </li>
                   </ul>
@@ -145,12 +210,13 @@
               <li v-for="e in a.events" :key="e.id" class="ev-card" :class="{ editing: editingEventId(a.id) === e.id }">
                 <div class="ev-card-main">
                   <code>{{ e.event_key }}</code>
-                  <span class="ev-type-badge">{{ actionLabels[e.action_type] ?? e.action_type_label ?? "Текст" }}</span>
+                  <span class="ev-type-badge"><span v-if="quota && !quota.active.events.includes(e.id)">Пауза · </span>{{ actionLabels[e.action_type] ?? e.action_type_label ?? "Текст" }}</span>
                   <p class="ev-phrase">{{ eventPreviewText(e) }}</p>
                   <span class="ev-pos">{{ formatEventPosition(e.position) }}</span>
                 </div>
                 <div class="ev-card-actions">
-                  <button type="button" class="btn sm secondary" @click="fillEventForm(a.id, e)">Изменить</button>
+                  <button v-if="paused('events',e.id)" type="button" class="link" @click="prioritize('events',e.id)">Активировать</button>
+                  <button type="button" :disabled="!paid && e.action_type!=='text'" class="btn sm secondary" @click="fillEventForm(a.id, e)">Изменить</button>
                   <button
                     v-if="e.event_key !== '_standard'"
                     type="button"
@@ -165,7 +231,8 @@
               </li>
             </ul>
             <p v-else class="muted small">Пока нет событий — создайте первое ниже.</p>
-            <form class="evform panel-block" @submit.prevent="addEvent(a)">
+            <p v-if="full('events',a.id) && !editingEventId(a.id)" class="card muted">Достигнут лимит событий на этом сайте. Существующие события можно редактировать.</p>
+            <form v-else class="evform panel-block" @submit.prevent="addEvent(a)">
               <p v-if="editingEventId(a.id)" class="ev-form-hint">
                 Редактирование: <code>{{ eventForms[a.id].key }}</code>
               </p>
@@ -173,7 +240,7 @@
               <label class="ev-field">
                 Тип действия
                 <select v-model="eventForms[a.id].action_type" :disabled="eventForms[a.id].key === '_standard'">
-                  <option v-for="t in actionTypes" :key="t.code" :value="t.code">{{ actionLabels[t.code] ?? t.label }}</option>
+                  <option v-for="t in actionTypes.filter(t=>paid || t.code==='text')" :key="t.code" :value="t.code">{{ actionLabels[t.code] ?? t.label }}</option>
                 </select>
               </label>
               <input
@@ -286,7 +353,8 @@
                   </form>
                 </template>
                 <template v-else>
-                  <strong>{{ w.name }}</strong>
+                  <strong>{{ w.name }}</strong> <span class="ev-type-badge" v-if="quota && !quota.active.widgets.includes('text-'+w.id)">Пауза</span>
+                  <button v-if="paused('widgets','text-'+w.id)" type="button" class="link" @click="prioritize('widgets','text-'+w.id)">Активировать</button>
                   <p class="widget-preview">{{ w.body }}</p>
                   <p class="widget-stats muted small">Показов: {{ w.stats.impressions }}</p>
                   <div class="widget-card-actions">
@@ -297,7 +365,7 @@
               </li>
             </ul>
             <p v-else class="muted small">Пока нет текстовых виджетов</p>
-            <form v-if="textForms[a.id]" class="panel-block evform" @submit.prevent="saveTextWidget(a)">
+            <form v-if="!full('widgets',a.id) && textForms[a.id]" class="panel-block evform" @submit.prevent="saveTextWidget(a)">
               <h3>Новый текст</h3>
               <input v-model="textForms[a.id].name" aria-label="Название" placeholder="Название" maxlength="128" required />
               <textarea v-model="textForms[a.id].body" aria-label="Текст" placeholder="Текст" rows="3" required />
@@ -305,7 +373,7 @@
             </form>
           </div>
 
-          <div v-show="appTab(a.id) === 'survey'" class="tab-panel">
+          <div v-if="paid" v-show="appTab(a.id) === 'survey'" class="tab-panel">
             <h3 class="panel-title">Виджеты опросов</h3>
             <ul v-if="surveyWidgets[a.id]?.length" class="widget-list">
               <li
@@ -342,7 +410,8 @@
                   </form>
                 </template>
                 <template v-else>
-                  <strong>{{ w.name }}</strong>
+                  <strong>{{ w.name }}</strong> <span class="ev-type-badge" v-if="quota && !quota.active.widgets.includes('survey-'+w.id)">Пауза</span>
+                  <button v-if="paused('widgets','survey-'+w.id)" type="button" class="link" @click="prioritize('widgets','survey-'+w.id)">Активировать</button>
                   <p class="widget-preview">{{ w.title }}</p>
                   <p v-if="w.description" class="muted small">{{ w.description }}</p>
                   <p v-if="w.dismiss_after_ms" class="muted small">
@@ -361,7 +430,7 @@
               </li>
             </ul>
             <p v-else class="muted small">Пока нет опросов</p>
-            <form v-if="surveyForms[a.id]" class="panel-block evform" @submit.prevent="saveSurveyWidget(a)">
+            <form v-if="!full('widgets',a.id) && surveyForms[a.id]" class="panel-block evform" @submit.prevent="saveSurveyWidget(a)">
               <h3>Новый опрос</h3>
               <input v-model="surveyForms[a.id].name" aria-label="Название" placeholder="Название" maxlength="128" required />
               <input v-model="surveyForms[a.id].title" aria-label="Заголовок опроса" placeholder="Заголовок опроса" maxlength="512" required />
@@ -381,7 +450,7 @@
             </form>
           </div>
 
-          <div v-show="appTab(a.id) === 'video'" class="tab-panel">
+          <div v-if="paid" v-show="appTab(a.id) === 'video'" class="tab-panel">
             <h3 class="panel-title">Видеовиджеты</h3>
             <p class="muted small">MP4, WebM или MOV, не более 10 МБ. Видео загружается при создании виджета.</p>
             <ul v-if="videoWidgets[a.id]?.length" class="widget-list">
@@ -437,7 +506,8 @@
                   </form>
                 </template>
                 <template v-else>
-                  <strong>{{ w.name }}</strong>
+                  <strong>{{ w.name }}</strong> <span class="ev-type-badge" v-if="quota && !quota.active.widgets.includes('video-'+w.id)">Пауза</span>
+                  <button v-if="paused('widgets','video-'+w.id)" type="button" class="link" @click="prioritize('widgets','video-'+w.id)">Активировать</button>
                   <p class="muted small">{{ w.original_filename }}</p>
                   <p class="muted small">
                     Длительность: {{ formatDurationMs(w.duration_ms) }}
@@ -472,7 +542,7 @@
             </ul>
             <p v-else class="muted small">Пока нет видео-виджетов</p>
             <form
-              v-if="videoForms[a.id]"
+              v-if="!full('widgets',a.id) && videoForms[a.id]"
               :key="'video-create-' + a.id + '-' + (videoFormResetKey[a.id] ?? 0)"
               class="panel-block evform"
               @submit.prevent="saveVideoWidget(a)"
@@ -570,7 +640,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { tariffs } from "~/utils/tariffs";
+import { computed, onMounted, onBeforeUnmount, ref } from "vue";
 
 definePageMeta({
   middleware: "auth",
@@ -668,7 +739,7 @@ type AppRow = {
   events?: WidgetEventRow[];
 };
 
-type AppTabId = "fairies" | "events" | "text" | "survey" | "video" | "failures";
+type AppTabId = "analytics" | "fairies" | "events" | "text" | "survey" | "video" | "failures";
 
 type FailureRow = {
   id: number;
@@ -716,7 +787,122 @@ const eventPending = ref<Record<number, boolean>>({});
 const assignPending = ref<Record<number, boolean>>({});
 const creating = ref<Record<number, boolean>>({});
 const paid = ref(false);
-const hasFairy = computed(() => apps.value.some(a => a.fairies?.length));
+const resources = { fairies:'Феи', widgets:'Виджеты', events:'События' };
+type Resource = keyof typeof resources | 'sites';
+type Quota = {
+  plan:'free'|'magic'|'business';
+  usage: Record<Resource,number>;
+  fairiesBySite: Record<number,number>;
+  widgetsBySite: Record<number,number>;
+  eventsBySite: Record<number,number>;
+  limits: Record<Resource|'days',number>;
+  eligible:Record<Resource, (number|string)[]>;
+  active:{ sites:number[]; fairies:number[]; widgets:string[]; events:number[] };
+};
+const quota = ref<Quota>();
+const planUntil = ref<string | null>(null);
+let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+function scheduleExpiry(until: string | null) {
+  clearTimeout(expiryTimer);
+  planUntil.value = until;
+  if (!until) return;
+  // Refresh open cabinets after the final Moscow calendar day, including long subscriptions.
+  const remaining = Date.parse(until + "T23:59:59.999+03:00") + 1001 - Date.now();
+  expiryTimer = setTimeout(() => {
+    if (remaining > 2_000_000_000) scheduleExpiry(until);
+    else void load();
+  }, Math.min(2_000_000_000, remaining > 0 ? remaining : 60_000));
+}
+onBeforeUnmount(() => clearTimeout(expiryTimer));
+const planName = computed(()=>tariffs[quota.value?.plan ?? 'free'].name);
+const requestStatuses = {
+  pending:"на рассмотрении.",
+  approved:"одобрена.", rejected:"отклонена. Тариф не изменился.",
+  superseded:"закрыта. Модератор назначил другой тариф."
+};
+type PlanRequest = {id:number; target_plan:Quota["plan"]; status:keyof typeof requestStatuses};
+const lastRequest = ref<PlanRequest | null>(null);
+const choosingPlan = ref(false);
+const sendingPlan = ref(false);
+const requestError = ref("");
+const targetPlan = ref<Quota["plan"]>();
+type CheckoutMode = "test" | "live" | null;
+type Payment = {order_id:string; plan:"magic"|"business"; status:"pending"|"succeeded"|"review"|"canceled"; url:string|null};
+const checkout = ref<CheckoutMode>(null);
+const paymentMessage = ref("");
+const pendingOrder = ref("");
+async function showPayment(p: Payment) {
+  if (p.url) {
+    window.location.assign(p.url);
+    return;
+  }
+  pendingOrder.value = p.status === "pending" ? p.order_id : "";
+  paymentMessage.value = {
+    succeeded:"Оплата подтверждена. Срок тарифа обновлён.",
+    pending:"Ожидаем оплату " + tariffs[p.plan].name + ". Чтобы продолжить, выберите этот тариф ещё раз.",
+    canceled:"Платёж отменён. Можно оформить новый.",
+    review:"Оплата получена, но тариф изменился. Обратитесь к модератору с номером заказа " + p.order_id
+  }[p.status];
+  choosingPlan.value = false;
+  targetPlan.value = undefined;
+  if (p.status === "succeeded") await load();
+}
+async function checkPayment(id: string) {
+  sendingPlan.value = true;
+  pendingOrder.value = id;
+  try {
+    await showPayment(await api<Payment>("/api/payments/check", {method:"POST",body:JSON.stringify({order_id:id})}));
+  } catch {
+    paymentMessage.value = "Не удалось проверить платёж. Повторите проверку позже.";
+  } finally {
+    sendingPlan.value = false;
+  }
+}
+async function sendPlanRequest() {
+  if (sendingPlan.value || !targetPlan.value) return;
+  sendingPlan.value = true;
+  requestError.value = "";
+  try {
+    if (checkout.value) {
+      await showPayment(await api<Payment>("/api/payments/checkout", {
+        method:"POST", body:JSON.stringify({plan:targetPlan.value})
+      }));
+      return;
+    }
+    lastRequest.value = await api<PlanRequest>("/api/plan-requests", {
+      method:"POST", body:JSON.stringify({plan:targetPlan.value})
+    });
+    choosingPlan.value = false;
+    targetPlan.value = undefined;
+  } catch (error) {
+    if ((error as {data?:{error?:string}})?.data?.error === "invalid_email") {
+      requestError.value = "Для отправки чека нужен корректный адрес почты. Обратитесь к модератору.";
+      return;
+    }
+    requestError.value = checkout.value ? "Не удалось открыть оплату. Обновите кабинет и проверьте тариф перед повторной попыткой." : "Не удалось отправить заявку. Обновите страницу и проверьте текущий тариф и статус заявки.";
+  } finally {
+    sendingPlan.value = false;
+  }
+}
+const sitesFull = computed(() => !!quota.value && quota.value.usage.sites >= quota.value.limits.sites);
+type SiteResource = keyof typeof resources;
+const siteUsage = (key:SiteResource,id:number) => quota.value?.[`${key}BySite`]?.[id] ?? 0;
+const full = (key:SiteResource,id:number) => !!quota.value && siteUsage(key,id) >= quota.value.limits[key];
+const activeSite = (id:number) => !quota.value || quota.value.active.sites.includes(id);
+const saveError = ref("");
+function paused(resource:Resource, item:string|number) {
+  const active: (string|number)[] = quota.value?.active[resource] ?? [];
+  return quota.value?.eligible?.[resource].includes(item) && !active.includes(item);
+}
+async function prioritize(resource:Resource, item:string|number) {
+  if (!confirm("Активировать этот элемент? Один из текущих элементов и зависящие от него показы будут приостановлены. Настройки сохранятся.")) return;
+  try {
+    await api("/api/plan-priority",{method:"PUT",body:JSON.stringify({resource,item})});
+    await load();
+  } catch {
+    saveError.value = "Не удалось изменить приоритет. Обновите страницу и проверьте тариф.";
+  }
+}
 const eventSelection = ref<Record<number, number[]>>({});
 const failureRows = ref<Record<number, FailureRow[]>>({});
 const appTabs = ref<Record<number, AppTabId>>({});
@@ -754,14 +940,15 @@ const assignmentMessage = ref<Record<number,string>>({});
 const copyStatus = ref<Record<number,string>>({});
 const tabs = computed(() => {
   const id = current.value?.id ?? 0;
-  return [
+  return ([
     { id:"fairies", title:"Мои феи", count:current.value?.fairies.length, icon:"M10 3l2.2 6.8L19 12l-6.8 2.2L10 21l-2.2-6.8L1 12l6.8-2.2Z M19 2v5m-2.5-2.5h5M19 17v4m-2-2h4" },
     { id:"events", title:"События", count:current.value?.events?.length, icon:"M14 2 4 14h7l-1 8 10-13h-7Z" },
     { id:"text", title:"Текст", count:textWidgets.value[id]?.length, icon:"M4 4h16v13H9l-5 4ZM8 9h8m-8 4h5" },
     { id:"survey", title:"Опросы", count:surveyWidgets.value[id]?.length, icon:"M4 20V10m8 10V4m8 16v-7" },
     { id:"video", title:"Видео", count:videoWidgets.value[id]?.length, icon:"M3 5h18v14H3Zm7 4 5 3-5 3Z" },
+    { id:"analytics", title:"Аналитика", count:0, icon:"M3 3v18h18M6 15l4-5 4 3 6-8" },
     { id:"failures", title:"Журнал сбоев", count:failureRows.value[id]?.length, icon:"M12 3 2 20h20ZM12 10v4m0 3v.1" },
-  ] as const;
+  ] as const).filter(t=>paid.value || !['survey','video','analytics'].includes(t.id));
 });
 
 function metrics(id:number) {
@@ -774,10 +961,11 @@ function metrics(id:number) {
       value:format(surveys?.reduce((n,w)=>n+w.stats.ratings_count,0)) },
     { title:"Клики по видео", icon:"M9 9l12 5-5 2-2 5ZM4 4l2 2m4-4v3M2 10h3m12-6-3 3M4 17l3-3",
       value:format(videos?.reduce((n,w)=>n+w.stats.link_clicks,0)) },
-  ];
+  ].slice(0,paid.value ? 3 : 1);
 }
 
 function openSection(id:number, tab:AppTabId) {
+  saveError.value = "";
   adding.value = false;
   if (tab === "text") onTextTab(id);
   else if (tab === "survey") onSurveyTab(id);
@@ -1202,9 +1390,9 @@ async function saveTextWidget(a: AppRow) {
       body: JSON.stringify({ name: f.name.trim(), body: f.body.trim() }),
     });
     textForms.value[a.id] = defaultTextForm();
-    await loadTextWidgets(a.id);
-  } catch {
-    /* */
+    await load();
+  } catch (e) {
+    saveError.value = (e as {data?:{message?:string}}).data?.message ?? "Ошибка сохранения";
   } finally {
     textPending.value[a.id] = false;
   }
@@ -1226,9 +1414,9 @@ async function saveSurveyWidget(a: AppRow) {
       }),
     });
     surveyForms.value[a.id] = defaultSurveyForm();
-    await loadSurveyWidgets(a.id);
-  } catch {
-    /* */
+    await load();
+  } catch (e) {
+    saveError.value = (e as {data?:{message?:string}}).data?.message ?? "Ошибка сохранения";
   } finally {
     surveyPending.value[a.id] = false;
   }
@@ -1268,9 +1456,9 @@ async function saveVideoWidget(a: AppRow) {
     videoCreateFile.value[a.id] = null;
     delete videoCreateDurationMs.value[a.id];
     videoFormResetKey.value[a.id] = (videoFormResetKey.value[a.id] ?? 0) + 1;
-    await loadVideoWidgets(a.id);
-  } catch {
-    /* */
+    await load();
+  } catch (e) {
+    saveError.value = (e as {data?:{message?:string}}).data?.message ?? "Ошибка сохранения";
   } finally {
     videoPending.value[a.id] = false;
   }
@@ -1320,8 +1508,15 @@ async function loadFailures(appId: number) {
 async function load() {
   loadError.value = "";
   try {
-    const res = await api<{ applications: AppRow[]; fairy_plan: string }>("/api/applications", { method: "GET" });
-    paid.value = res.fairy_plan === "paid";
+    const res = await api<{ applications: AppRow[]; fairy_plan: string; checkout?:CheckoutMode; plan_until?:string|null; quota:Quota; plan_request?: PlanRequest|null }>("/api/applications", { method: "GET" });
+    quota.value = res.quota;
+    checkout.value = res.checkout ?? null;
+    scheduleExpiry(res.plan_until ?? null);
+    lastRequest.value = res.plan_request ?? null;
+    if (lastRequest.value?.status === 'pending') choosingPlan.value = false;
+    if (targetPlan.value === res.quota?.plan) targetPlan.value = undefined;
+    paid.value = ["magic","business","paid"].includes(res.fairy_plan);
+    saveError.value = "";
     apps.value = res.applications;
     for (const a of apps.value) {
       ensureEventForm(a.id);
@@ -1330,7 +1525,12 @@ async function load() {
       for (const f of a.fairies) {
         ensureSelection(f.id, [...f.assigned_event_ids]);
       }
-      if (a.status !== "approved") continue;
+      if (a.status !== "approved" || !activeSite(a.id)) continue;
+      if (!paid.value) {
+        surveyWidgets.value[a.id] = [];
+        videoWidgets.value[a.id] = [];
+        if (['survey','video','analytics'].includes(appTab(a.id))) setAppTab(a.id,'fairies');
+      }
       try {
         const ev = await api<{ events: WidgetEventRow[] }>(`/api/applications/${a.id}/events`, { method: "GET" });
         a.events = ev.events;
@@ -1340,8 +1540,8 @@ async function load() {
       await Promise.all([
         loadFailures(a.id),
         loadTextWidgets(a.id),
-        loadSurveyWidgets(a.id),
-        loadVideoWidgets(a.id),
+        paid.value && loadSurveyWidgets(a.id),
+        paid.value && loadVideoWidgets(a.id),
       ]);
     }
   } catch {
@@ -1394,8 +1594,8 @@ async function addEvent(a: AppRow) {
     });
     clearEventForm(a.id);
     await load();
-  } catch {
-    /* handled by api */
+  } catch (e) {
+    saveError.value = (e as {data?:{message?:string}}).data?.message ?? "Ошибка сохранения";
   } finally {
     eventPending.value[a.id] = false;
   }
@@ -1440,6 +1640,10 @@ async function createApp() {
 onMounted(async () => {
   await load();
   loaded.value = true;
+  const order = new URLSearchParams(location.search).get("payment");
+  if (checkout.value && order && /^[a-f0-9]{32}$/.test(order)) {
+    await checkPayment(order);
+  }
 });
 </script>
 
@@ -1608,4 +1812,20 @@ legend { padding:0 6px }
   .ev-type-badge { max-width:100% }
   header { gap:12px; margin-bottom:20px }
 }
+.quota { display:flex; flex-wrap:wrap; gap:10px 20px; align-items:center; font-size:14px; margin-bottom:24px; color:#dacfea }
+.plan-box { padding:18px; border:1px solid #b586ff55; background:#a97cff0e; border-radius:18px; margin-bottom:22px; line-height:1.55 }
+.plan-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr)); gap:12px; margin:14px 0 }
+.plan-options label { display:grid; gap:6px; cursor:pointer; padding:14px; border:1px solid #ffffff35; border-radius:14px }
+.plan-options .chosen { background:#bd89ff22; border-color:#d4aaff }
+.plan-options input[type=radio] { width:16px; height:16px; padding:0; accent-color:#cc98ff; vertical-align:middle }
+.plan-options small { color:#dacfea }
+.plan-box button { white-space:normal; max-width:100% }
+.site-limits { display:flex; flex-wrap:wrap; gap:12px; width:100%; overflow-wrap:anywhere; border-top:1px solid #ffffff24; padding-top:14px }
+.site-limits strong { flex-basis:100% }
+.site-limits div { flex:1 1 150px; padding:12px 16px; border-radius:14px; background:#bd89ff0e; border:1px solid #bd89ff26 }
+.site-limits b { display:block; font-size:20px; margin:4px 0; color:white }
+.quota strong { color:#e4baff }
+.quota .reached { color:#ffda99 }
+.quota small { flex:1 0 100%; line-height:1.55 }
+.metrics:has(.stat:only-child) { grid-template-columns:1fr }
 </style>

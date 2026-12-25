@@ -126,8 +126,137 @@
       .replace(/"/g, "&quot;");
   }
 
+  const plans = document.getElementById("plans");
+  const client = document.getElementById("client");
+  const plan = document.getElementById("plan");
+  const save = plans.querySelector("button");
+  const notice = document.getElementById("plan-status");
+  const until = document.getElementById("plan-until");
+  const untilLabel = document.getElementById("until-label");
+  function checkChange() {
+    const current = client.selectedOptions[0]?.dataset;
+    save.disabled = !client.value || (plan.value === current.plan && until.value === current.until);
+    notice.textContent = "";
+  }
+  function showDate() {
+    const current = client.selectedOptions[0]?.dataset;
+    const paid = plan.value !== "free";
+    untilLabel.hidden = until.disabled = !paid;
+    until.required = paid;
+    until.value = paid && current?.plan === plan.value ? current.until || "" : "";
+    checkChange();
+    if (paid && current?.plan === plan.value && !until.value) {
+      notice.textContent = "Срок не задан. Выберите дату окончания платного тарифа.";
+    }
+  }
+  function syncPlan() {
+    plan.value = client.selectedOptions[0]?.dataset.plan || "free";
+    showDate();
+  }
+  client.onchange = syncPlan;
+  plan.onchange = showDate;
+  until.oninput = checkChange;
+  plans.onsubmit = async function (event) {
+    event.preventDefault();
+    if (save.disabled) return;
+    save.disabled = client.disabled = plan.disabled = until.disabled = true;
+    try {
+      await api("/api/mod/clients/" + client.value + "/plan", {
+        method:"PUT", body:JSON.stringify({ plan:plan.value, plan_until:until.value || null })
+      });
+      client.selectedOptions[0].dataset.plan = plan.value;
+      await refreshRequests();
+      notice.textContent = "Тариф сохранён";
+    } catch (error) {
+      notice.textContent = error.status === 422 ? error.message : "Не удалось изменить тариф";
+      save.disabled = false;
+    } finally {
+      client.disabled = plan.disabled = false;
+      until.disabled = plan.value === "free";
+    }
+  };
+
+  const queue = document.getElementById("plan-requests");
+  const feedback = document.getElementById("request-status");
+  const names = { free:"Free", magic:"Magic", business:"Business" };
+  async function refreshRequests() {
+    try { await loadList(); }
+    catch { feedback.textContent = "Не удалось обновить список. Повторите попытку."; }
+  }
+  document.getElementById("refresh-requests").onclick = () => {
+    feedback.textContent = "";
+    refreshRequests();
+  };
+  function renderRequests(rows) {
+    document.getElementById("request-count").textContent = "· " + rows.length;
+    queue.replaceChildren();
+    if (!rows.length) {
+      const empty = document.createElement("li");
+      empty.textContent = "Нет заявок на рассмотрении";
+      queue.append(empty);
+    }
+    for (const row of rows) {
+      const item = document.createElement("li");
+      item.className = "card";
+      const title = document.createElement("strong");
+      title.textContent = "№" + row.id + " · " + names[row.current_plan || row.from_plan] + " → " + names[row.target_plan];
+      const details = document.createElement("div");
+      details.className = "meta";
+      details.style.overflowWrap = "anywhere";
+      details.textContent = row.login + " (#" + row.user_id + ") · " + row.email + " · " + row.created_at;
+      const actions = document.createElement("div");
+      actions.className = "actions";
+      const expiry = document.createElement("input");
+      expiry.type = "date";
+      expiry.min = until.min;
+      expiry.required = row.target_plan !== "free";
+      item.append(title,details);
+      if (expiry.required) {
+        const label = document.createElement("label");
+        label.textContent = "Тариф действует до указанной даты включительно (МСК)";
+        label.append(expiry);
+        item.append(label);
+      }
+      for (const decision of ["approve","reject"]) {
+        const button = document.createElement("button");
+        button.textContent = decision === "approve" ? "Подтвердить" : "Отклонить";
+        button.onclick = async () => {
+          const paidApproval = decision === "approve" && expiry.required;
+          if (paidApproval && !expiry.reportValidity()) return;
+          const dateText = paidApproval ? " по " + expiry.value.split("-").reverse().join(".") + " включительно (МСК)" : "";
+          if (!confirm(button.textContent + " заявку №" + row.id + " на " + names[row.target_plan] + " для " + row.login + dateText + "?")) return;
+          for (const control of actions.children) control.disabled = true;
+          try {
+            await api("/api/mod/clients/" + row.user_id + "/plan-request", {
+              method:"PUT", body:JSON.stringify({ request_id:Number(row.id),decision,plan_until:paidApproval ? expiry.value : null })
+            });
+            feedback.textContent = "Заявка №" + row.id + (decision === "approve" ? " подтверждена" : " отклонена");
+          } catch (error) {
+            feedback.textContent = error.status === 422 ? error.message : "Не удалось обработать заявку. Возможно, решение уже принято.";
+          }
+          await refreshRequests();
+        };
+        actions.append(button);
+      }
+      item.append(actions);
+      queue.append(item);
+    }
+  }
+
   function loadList() {
     return api("/api/mod/applications").then(function (data) {
+      until.min = data.today || "";
+      renderRequests(data.plan_requests || []);
+      const selected = client.value;
+      client.replaceChildren(new Option("Выберите клиента", ""));
+      for (const user of data.clients || []) {
+        const option = new Option(user.login + " · №" + user.id, user.id);
+        option.dataset.plan = user.fairy_plan;
+        option.dataset.until = user.plan_until || "";
+        client.add(option);
+      }
+      client.value = selected;
+      syncPlan();
       var ul = document.getElementById("applications");
       ul.innerHTML = "";
       data.applications.forEach(function (a) {

@@ -126,6 +126,7 @@ function choose(type: string, id: number) {
         <a href="#attention">Возможности</a>
         <a href="#stats">Аналитика</a>
         <a href="#setup">Подключение</a>
+        <a href="#plans">Тарифы</a>
         <a href="#faq">Вопросы</a>
       </nav>
       <NuxtLink v-if="loggedIn" class="login" to="/cabinet">Кабинет</NuxtLink>

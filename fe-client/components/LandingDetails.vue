@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tariffs } from "~/utils/tariffs";
 import { ref } from "vue";
 
 defineProps<{ loggedIn: boolean }>();
@@ -12,11 +13,15 @@ const metric = ref(0);
 const days = ["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
 const steps = [
   ["Добавьте сайт", "Зарегистрируйтесь, укажите адрес сайта и отправьте заявку на модерацию.", "Сначала укажите адрес вашего сайта."],
-  ["Настройте фею", "После одобрения выберите образ и крылья. Создайте приветствие, опрос или видео и назначьте событие.", "Выберите мне крылья и первое задание!"],
+  ["Настройте фею", "После одобрения выберите образ и крылья. Настройте текст приветствия. На Magic и Business можно добавить опросы и видео.", "Выберите мне крылья и первое задание!"],
   ["Вставьте код", "Скопируйте скрипт из кабинета на сайт. Откройте страницу и проверьте, как фея встречает гостей.", "Вставьте скрипт, и я прилечу!"],
 ];
+const plans = Object.values(tariffs);
 const questions = [
-  ["Можно ли попробовать виджет для сайта бесплатно?", "Да, на бесплатном тарифе можно создать одну фею на аккаунт. Выбирайте из семи образов и четырнадцати пар крыльев Normal."],
+  ["Что будет при переходе на меньший тариф?", "Мы сохраним настройки и приостановим то, что не входит в тариф. В кабинете можно выбрать, какие сайты, феи, виджеты и события останутся активными в пределах лимитов."],
+  ["Как подключить Magic или Business?", "Зарегистрируйтесь бесплатно. В кабинете нажмите «Сменить тариф» и следуйте инструкциям. Дата окончания появится в кабинете. Без продления автоматически включится Free. Автоматических списаний нет."],
+  ["Как считаются лимиты?", "Каждый сайт получает полный набор фей, виджетов и событий по тарифу. Например, на Magic можно создать по 20 виджетов на каждом из трёх сайтов. Перенести свободные места между сайтами нельзя. Заявка на проверке занимает место, отклонённая заявка его освобождает. Системное приветствие и связанный с ним виджет не учитываются. Один виджет можно использовать в нескольких событиях."],
+  ["Можно ли попробовать виджет для сайта бесплатно?", "Да, на бесплатном тарифе можно создать одну фею на сайт. Выбирайте из семи образов и четырнадцати пар крыльев Normal."],
   ["Можно ли использовать несколько фей?", "Да, на платном тарифе. Разным феям можно назначить разные события. Там же доступны четыре образа Perfect и шесть дополнительных пар крыльев для них."],
   ["Когда появится фея?", "Для автоматического приветствия назначьте фее событие _standard. Другие события можно вызвать из кода сайта, например после добавления товара в корзину."],
   ["Нужно ли менять код после смены образа?", "Нет. Сохраните изменения в кабинете. При следующем показе виджет получит обновлённый образ."],
@@ -75,6 +80,38 @@ const questions = [
       </ol>
     </section>
 
+    <section id="plans" aria-labelledby="plans-heading">
+      <div class="stop plans-stop" data-flight><span>Начните бесплатно! А когда понадобится больше магии, я позову подруг.</span></div>
+      <div class="eyebrow">Тарифы</div>
+      <h2 id="plans-heading">Магия без ограничений <em>на показы</em></h2>
+      <p>У каждого сайта свои лимиты фей, виджетов и событий. Сколько бы посетителей ни пришло, за показы доплачивать не придётся.</p>
+      <div class="pricing">
+        <article v-for="plan in plans" :key="plan.name" :class="{highlight:plan.name==='Magic'}">
+          <h3>{{ plan.name }} <small v-if="plan.name==='Magic'">Рекомендуем</small></h3>
+          <p class="price">{{ plan.price }} ₽ <span>/ месяц</span></p>
+          <ul>
+            <li>{{ plan.sites }}</li>
+            <li><b>На каждый сайт</b><br>{{ plan.perSite }}</li>
+            <li v-if="plan.total"><b>Всего на всех сайтах</b><br>{{ plan.total }}</li>
+            <li v-if="plan.name==='Free'">Только текстовые сообщения</li>
+            <template v-else>
+              <li>Тексты, опросы удовлетворённости и видео</li>
+              <li>Образы и крылья Normal и Perfect</li>
+              <li>Отчёты по дням, страницам и феям</li>
+              <li v-if="plan.name==='Business'">Сравнение с предыдущим периодом</li>
+            </template>
+            <li>Статистика за {{ plan.days }} дней</li>
+            <li>{{ plan.name==='Free' ? "Подпись MyLittleFairy" : "Без подписи MyLittleFairy" }}</li>
+          </ul>
+        </article>
+      </div>
+      <div class="plan-start">
+        <NuxtLink v-if="loggedIn" class="pill" to="/cabinet">В личный кабинет →</NuxtLink>
+        <button v-else class="pill" type="button" aria-haspopup="dialog" @click="$emit('register')">Начать бесплатно →</button>
+        <span>Для перехода на Magic или Business нажмите «Сменить тариф» в личном кабинете.</span>
+      </div>
+    </section>
+
     <section id="faq" class="split" aria-labelledby="faq-heading">
       <div class="stop faq-stop" data-flight><span>Расскажу, как пригласить на сайт несколько фей.</span></div>
       <h2 id="faq-heading">Частые <em>вопросы</em></h2>
@@ -110,7 +147,7 @@ p { font-size:clamp(17px,1.35vw,21px); line-height:1.55; color:#dfd7f0; margin:2
 button,summary { cursor:pointer; font:inherit; color:inherit }
 button { border:0; padding:0; background:none }
 button:hover,.pill:hover { filter:brightness(1.13) }
-.pill { display:inline-block; text-decoration:none; padding:12px 19px; border-radius:30px; font-weight:650 }
+.pill { background:linear-gradient(115deg,#dfb3ff,#bb8aff); color:#211034; display:inline-block; text-decoration:none; padding:12px 19px; border-radius:30px; font-weight:650 }
 #attention { grid-template-columns:1fr 1fr; background:radial-gradient(ellipse 42% 60% at 76% 50%,#853de652,transparent) }
 #attention p { margin-bottom:0 }
 .gift { position:relative; width:100%; max-width:540px; margin:auto; aspect-ratio:1.12 }
@@ -160,6 +197,27 @@ li > span::after { content:""; height:1px; flex:1; background:linear-gradient(90
 h3 { font-size:24px; margin:16px 0 0 }
 li p,details p { font-size:17px; margin:10px 0 0 }
 #faq { align-items:start }
+.plans-stop { left:86%; top:1% }
+#plans h2 { max-width:15em }
+#plans > p { max-width:42em }
+.pricing { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(14px,2vw,28px); margin:40px 0 30px }
+.pricing article { padding:clamp(18px,2.2vw,34px); border-radius:24px; background:linear-gradient(145deg,#2c2145,#19132f); border:1px solid #ffffff24 }
+.pricing .highlight { border-color:#d6a5ff; background:radial-gradient(ellipse at top right,#8146c27a,transparent 65%),#2b1c49; box-shadow:0 0 40px #ac68ff38 }
+.pricing h3,.plan-start { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:0 }
+.pricing small { background:#e1baff; color:#28153e; border-radius:24px; font-size:12px; padding:5px 10px }
+.price { font-size:clamp(31px,3vw,46px); line-height:1.2; font-weight:700; color:white; letter-spacing:-.03em }
+.price span,.plan-start span { font-size:15px; color:#d5c6e8; font-weight:400; letter-spacing:normal }
+.pricing ul { margin:0; padding:14px 0 0; border-top:1px solid #ffffff26; list-style:none }
+.pricing li { line-height:1.45; color:#f0e9fb; padding:7px 0 7px 21px }
+.pricing li::before { content:"✦"; position:absolute; left:0; color:#daabff }
+.plan-start { gap:16px; justify-content:center; text-align:center }
+@media(max-width:850px) {
+  .pricing { grid-template-columns:1fr; margin-top:26px }
+  #plans { padding-top:96px }
+  .plans-stop { left:84%; top:28px }
+  .plans-stop span { font-size:13px }
+  .pricing article { padding:22px }
+}
 details { border-bottom:1px solid #ffffff27; padding:18px 0 }
 details:first-child { padding-top:0 }
 summary { display:flex; justify-content:space-between; gap:16px; align-items:center; font-size:clamp(17px,1.45vw,22px); list-style:none }

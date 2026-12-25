@@ -1,4 +1,4 @@
-import { createStore, type Store } from "vuex";
+import { createStore } from "vuex";
 
 type User = { id: number; login: string; email: string; role: string };
 
@@ -38,7 +38,7 @@ export default defineNuxtPlugin(() => {
 
   return {
     provide: {
-      store: store as Store<State>,
+      store,
     },
   };
 });

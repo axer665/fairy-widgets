@@ -99,7 +99,7 @@ async function save() {
           </div>
         </div>
       </div>
-      <p>{{ paid ? "Крылья Perfect подходят только феям Perfect." : "Бесплатный тариф · одна фея Normal на аккаунт" }}</p>
+      <p>{{ paid ? "Крылья Perfect подходят только феям Perfect." : "Бесплатный тариф · одна фея Normal на сайт" }}</p>
       <p v-if="error" role="alert">{{ error }}</p>
       <button class="save" :disabled="pending || !name.trim()">{{ pending ? "Сохраняем…" : "Сохранить фею" }}</button>
       <button v-if="fairy" type="button" @click="reset">Отмена</button>

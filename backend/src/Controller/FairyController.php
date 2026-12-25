@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Plan;
+
 use App\Database;
 use App\Http\Request;
 use App\Http\Response;
@@ -102,23 +104,20 @@ final class FairyController
         $pdo->beginTransaction();
         try {
             // Serialize creates across all sites belonging to the same account.
-            $plan = $pdo->prepare('SELECT fairy_plan FROM users WHERE id = ? FOR UPDATE');
-            $plan->execute([$uid]);
-            $paid = $plan->fetchColumn() === 'paid';
+            $plan = Plan::forUser($pdo, $uid, true);
+            $paid = $plan !== 'free';
             if ($error = $this->validateAppearance($body, $wings, $paid)) {
                 $pdo->rollBack();
                 return $error;
             }
-            if (!$paid) {
-                $exists = $pdo->prepare(
-                    'SELECT 1 FROM widget_fairies f JOIN widget_applications a ON a.id = f.application_id
-                     WHERE a.user_id = ? LIMIT 1',
-                );
-                $exists->execute([$uid]);
-                if ($exists->fetchColumn()) {
-                    $pdo->rollBack();
-                    return Response::json(['error' => 'limit', 'message' => 'На бесплатном тарифе доступна одна фея на аккаунт'], 409);
-                }
+            $state = Plan::snapshot($pdo, $uid, $plan);
+            if (($state['fairiesBySite'][$appId] ?? 0) >= $state['limits']['fairies']) {
+                $pdo->rollBack();
+                return Plan::full('fairies');
+            }
+            if (!in_array($appId, $state['active']['sites'], true)) {
+                $pdo->rollBack();
+                return Plan::denied('Сайт приостановлен');
             }
             $pdo->prepare(
                 'INSERT INTO widget_fairies (application_id, name, body_key, wings_key) VALUES (?,?,?,?)',
@@ -172,7 +171,7 @@ final class FairyController
         if ($appearance) {
             $body = $b['body_key'] ?? null;
             $wings = $b['wings_key'] ?? null;
-            if ($error = $this->validateAppearance($body, $wings, $fairy['fairy_plan'] === 'paid')) {
+            if ($error = $this->validateAppearance($body, $wings, Plan::forUser($pdo, $uid) !== 'free')) {
                 return $error;
             }
             $pdo->prepare('UPDATE widget_fairies SET name = COALESCE(?, name), body_key = ?, wings_key = ? WHERE id = ?')
@@ -363,9 +362,8 @@ final class FairyController
     private function fairyOwnedByUser(int $fairyId, int $userId): ?array
     {
         $st = $this->db->pdo()->prepare(
-            'SELECT f.id, f.application_id, u.fairy_plan FROM widget_fairies f
+            'SELECT f.id, f.application_id FROM widget_fairies f
              INNER JOIN widget_applications a ON a.id = f.application_id
-             INNER JOIN users u ON u.id = a.user_id
              WHERE f.id = ? AND a.user_id = ? LIMIT 1',
         );
         $st->execute([$fairyId, $userId]);

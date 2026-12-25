@@ -2,12 +2,30 @@ SET NAMES utf8mb4;
 
 CREATE TABLE users (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  fairy_plan ENUM('free','paid') NOT NULL DEFAULT 'free',
+  plan_priority JSON NULL,
+  fairy_plan ENUM('free','magic','business') NOT NULL DEFAULT 'free',
+  plan_until DATE NULL,
   login VARCHAR(64) NOT NULL UNIQUE,
   email VARCHAR(255) NOT NULL UNIQUE,
   password_hash VARCHAR(255) NOT NULL,
   role ENUM('client', 'moderator') NOT NULL DEFAULT 'client',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE plan_requests (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  from_plan ENUM('free','magic','business') NOT NULL,
+  target_plan ENUM('free','magic','business') NOT NULL,
+  plan_until DATE NULL,
+  status ENUM('pending','approved','rejected','superseded') NOT NULL DEFAULT 'pending',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  resolved_at TIMESTAMP NULL,
+  moderator_id INT UNSIGNED NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (moderator_id) REFERENCES users(id) ON DELETE SET NULL,
+  INDEX (user_id,id),
+  INDEX (status,id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE widget_applications (
@@ -292,3 +310,20 @@ VALUES (
   '$2y$10$2yJnNdEDp1rEh7YzoHULNeNqJahak3KWdhy9MbpCcGXRMHapKHW.C',
   'moderator'
 );
+CREATE TABLE IF NOT EXISTS plan_payments (
+  order_id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  plan ENUM('magic','business') NOT NULL,
+  amount DECIMAL(10,2) NOT NULL,
+  receipt_email VARCHAR(255) NOT NULL,
+  shop_id VARCHAR(32) NOT NULL,
+  is_test BOOLEAN NOT NULL,
+  payment_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin UNIQUE,
+  status ENUM('pending','succeeded','canceled','review') NOT NULL DEFAULT 'pending',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  paid_at TIMESTAMP NULL,
+  plan_until DATE NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id),
+  INDEX (user_id,status),
+  INDEX (paid_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

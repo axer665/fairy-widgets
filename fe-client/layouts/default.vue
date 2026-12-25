@@ -22,10 +22,9 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
-import { useStore } from "vuex";
 
-const store = useStore();
-const token = computed(() => store.state.token as string | null);
+const { $store: store } = useNuxtApp();
+const token = computed(() => store.state.token);
 
 function logout() {
   store.commit("logout");

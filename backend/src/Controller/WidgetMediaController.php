@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Plan;
+
 use App\Database;
 use App\Http\Request;
 use App\Http\Response;
@@ -238,6 +240,8 @@ final class WidgetMediaController
         if (!$row) {
             return null;
         }
+        $db = $this->db->pdo();
+        if (Plan::forUser($db, Plan::owner($db, (int)$row['application_id'])) === 'free') return null;
         $expectedHost = HostNormalizer::fromUrl($row['site_url']);
         $refererHost = HostNormalizer::fromReferer($request->header('Referer'));
         if ($refererHost === null && $request->header('Origin') !== null && $request->header('Origin') !== '') {

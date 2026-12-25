@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Plan;
+
 use App\Database;
 use App\Http\Request;
 use App\Http\Response;
@@ -30,7 +32,87 @@ final class ModeratorController
             $r['user_id'] = (int) $r['user_id'];
         }
         unset($r);
-        return Response::json(['applications' => $rows]);
+        $clients = $this->db->pdo()->query("SELECT id, login, fairy_plan, plan_until FROM users WHERE role='client' ORDER BY login")->fetchAll(PDO::FETCH_ASSOC);
+        $today = Plan::today();
+        $plans = [];
+        foreach ($clients as &$client) {
+            if ($client['plan_until'] !== null && $client['plan_until'] < $today) {
+                $client['fairy_plan'] = 'free';
+                $client['plan_until'] = null;
+            }
+            $plans[$client['id']] = $client['fairy_plan'];
+        }
+        unset($client);
+        $pending = $this->db->pdo()->query("SELECT p.id,p.user_id,p.from_plan,p.target_plan,p.created_at,u.login,u.email
+            FROM plan_requests p JOIN users u ON u.id=p.user_id WHERE p.status='pending' ORDER BY p.id")
+            ->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($pending as &$item) {
+            $item['current_plan'] = $plans[$item['user_id']];
+        }
+        unset($item);
+        return Response::json(['today'=>$today, 'applications'=>$rows, 'clients'=>$clients, 'plan_requests'=>$pending]);
+    }
+
+    public function changePlan(Request $request): Response
+    {
+        $uid = (int)$request->attributes['route_params']['id'];
+        $plan = $request->body['plan'] ?? null;
+        if (!is_string($plan) || !isset(Plan::LIMITS[$plan])) {
+            return Response::json(['error'=>'invalid_plan'], 422);
+        }
+        return $this->applyPlan($request, $uid, $plan);
+    }
+
+    public function decidePlan(Request $request): Response
+    {
+        if (!in_array($request->body['decision'] ?? null, ['approve','reject'], true)
+            || !is_int($request->body['request_id'] ?? null)) {
+            return Response::json(['error'=>'invalid_decision'],422);
+        }
+        return $this->applyPlan($request, (int)$request->attributes['route_params']['id'], null);
+    }
+
+    private function applyPlan(Request $request, int $uid, ?string $plan): Response
+    {
+        $db = $this->db->pdo();
+        $db->beginTransaction();
+        try {
+            $subscription = Plan::subscription($db, $uid, true);
+            $current = $subscription['fairy_plan'] ?? null;
+            if (!$current) return Response::json(['error'=>'not_found'],404);
+            $st = $db->prepare("SELECT id,target_plan FROM plan_requests WHERE user_id=? AND status='pending' FOR UPDATE");
+            $st->execute([$uid]);
+            $pending = $st->fetch(PDO::FETCH_ASSOC);
+            if ($plan === null) {
+                if (!$pending || (int)$pending['id'] !== $request->body['request_id']) {
+                    return Response::json(['error'=>'already_processed'],409);
+                }
+                $status = $request->body['decision'] === 'approve' ? 'approved' : 'rejected';
+                $plan = $status === 'approved' ? $pending['target_plan'] : $current;
+            } elseif ($pending && $plan !== $current) {
+                $status = $pending['target_plan'] === $plan ? 'approved' : 'superseded';
+            }
+            $until = null;
+            if (($status ?? null) === 'rejected') {
+                $until = $subscription['plan_until'];
+            } elseif ($plan !== 'free') {
+                $until = $request->body['plan_until'] ?? null;
+                if (!Plan::validEndDate($until)) {
+                    return Response::json(['error'=>'invalid_plan_until','message'=>'Укажите сегодняшнюю или более позднюю дату по Москве'],422);
+                }
+            }
+            if (isset($status)) {
+                $db->prepare('UPDATE plan_requests SET status=?,resolved_at=NOW(),moderator_id=?,plan_until=? WHERE id=?')
+                    ->execute([$status,$request->attributes['user_id'],$status === 'approved' ? $until : null,$pending['id']]);
+            }
+            if ($plan !== $current || $until !== $subscription['plan_until']) {
+                $db->prepare('UPDATE users SET fairy_plan=?, plan_until=? WHERE id=?')->execute([$plan,$until,$uid]);
+            }
+            $db->commit();
+            return Response::json(['plan'=>$plan, 'plan_until'=>$until]);
+        } finally {
+            if ($db->inTransaction()) $db->rollBack();
+        }
     }
 
     public function approve(Request $request): Response

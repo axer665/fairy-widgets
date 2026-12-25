@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Plan;
+
 use App\Database;
 use App\EventAction;
 use App\WidgetTiming;
@@ -25,9 +27,11 @@ final class WidgetContentController
         if ($appId instanceof Response) {
             return $appId;
         }
+        $plan = Plan::forUser($this->db->pdo(), (int)$request->attributes['user_id']);
+        $days = Plan::LIMITS[$plan]['days'] - 1;
         $st = $this->db->pdo()->prepare(
             'SELECT tw.id, tw.name, tw.body, tw.created_at, tw.updated_at,
-                    (SELECT COUNT(*) FROM widget_text_impressions i WHERE i.text_widget_id = tw.id) AS impressions
+                    (SELECT COUNT(*) FROM widget_text_impressions i WHERE i.created_at >= CURRENT_DATE - INTERVAL ' . $days . ' DAY AND i.text_widget_id = tw.id) AS impressions
              FROM widget_text_widgets tw
              WHERE tw.application_id = ?
              ORDER BY tw.id ASC',
@@ -86,12 +90,15 @@ final class WidgetContentController
         if ($appId instanceof Response) {
             return $appId;
         }
+        $plan = Plan::forUser($this->db->pdo(), (int)$request->attributes['user_id']);
+        if ($plan === 'free') return Plan::denied();
+        $days = Plan::LIMITS[$plan]['days'] - 1;
         $st = $this->db->pdo()->prepare(
             'SELECT sw.id, sw.name, sw.title, sw.description, sw.dismiss_after_ms, sw.created_at, sw.updated_at,
-                    (SELECT COUNT(*) FROM widget_survey_impressions i WHERE i.survey_widget_id = sw.id) AS impressions,
-                    (SELECT COUNT(*) FROM widget_survey_ratings r WHERE r.survey_widget_id = sw.id) AS ratings_count,
-                    (SELECT ROUND(AVG(r.rating), 2) FROM widget_survey_ratings r WHERE r.survey_widget_id = sw.id) AS avg_rating,
-                    (SELECT COUNT(*) FROM widget_survey_cancellations c WHERE c.survey_widget_id = sw.id) AS cancellations
+                    (SELECT COUNT(*) FROM widget_survey_impressions i WHERE i.created_at >= CURRENT_DATE - INTERVAL ' . $days . ' DAY AND i.survey_widget_id = sw.id) AS impressions,
+                    (SELECT COUNT(*) FROM widget_survey_ratings r WHERE r.created_at >= CURRENT_DATE - INTERVAL ' . $days . ' DAY AND r.survey_widget_id = sw.id) AS ratings_count,
+                    (SELECT ROUND(AVG(r.rating), 2) FROM widget_survey_ratings r WHERE r.created_at >= CURRENT_DATE - INTERVAL ' . $days . ' DAY AND r.survey_widget_id = sw.id) AS avg_rating,
+                    (SELECT COUNT(*) FROM widget_survey_cancellations c WHERE c.created_at >= CURRENT_DATE - INTERVAL ' . $days . ' DAY AND c.survey_widget_id = sw.id) AS cancellations
              FROM widget_survey_widgets sw
              WHERE sw.application_id = ?
              ORDER BY sw.id ASC',
@@ -161,15 +168,18 @@ final class WidgetContentController
         if ($appId instanceof Response) {
             return $appId;
         }
+        $plan = Plan::forUser($this->db->pdo(), (int)$request->attributes['user_id']);
+        if ($plan === 'free') return Plan::denied();
+        $days = Plan::LIMITS[$plan]['days'] - 1;
         $st = $this->db->pdo()->prepare(
             'SELECT vw.id, vw.name, vw.media_id, vw.link_url, vw.leave_mode, vw.leave_timer_ms,
                     vw.created_at, vw.updated_at,
                     ma.original_filename, ma.mime_type, ma.size_bytes, ma.duration_ms,
-                    (SELECT COUNT(*) FROM widget_video_impressions i WHERE i.video_widget_id = vw.id) AS impressions,
-                    (SELECT COUNT(*) FROM widget_video_sessions vs WHERE vs.video_widget_id = vw.id AND vs.completed_full = 1) AS completed_full_count,
-                    (SELECT COUNT(*) FROM widget_video_sessions vs WHERE vs.video_widget_id = vw.id AND vs.link_clicked = 1) AS link_clicks,
-                    (SELECT COUNT(*) FROM widget_video_sessions vs WHERE vs.video_widget_id = vw.id AND vs.dismissed = 1) AS dismissals,
-                    (SELECT ROUND(AVG(vs.watch_duration_ms)) FROM widget_video_sessions vs WHERE vs.video_widget_id = vw.id) AS avg_watch_ms
+                    (SELECT COUNT(*) FROM widget_video_impressions i WHERE i.created_at >= CURRENT_DATE - INTERVAL ' . $days . ' DAY AND i.video_widget_id = vw.id) AS impressions,
+                    (SELECT COUNT(*) FROM widget_video_sessions vs WHERE vs.created_at >= CURRENT_DATE - INTERVAL ' . $days . ' DAY AND vs.video_widget_id = vw.id AND vs.completed_full = 1) AS completed_full_count,
+                    (SELECT COUNT(*) FROM widget_video_sessions vs WHERE vs.created_at >= CURRENT_DATE - INTERVAL ' . $days . ' DAY AND vs.video_widget_id = vw.id AND vs.link_clicked = 1) AS link_clicks,
+                    (SELECT COUNT(*) FROM widget_video_sessions vs WHERE vs.created_at >= CURRENT_DATE - INTERVAL ' . $days . ' DAY AND vs.video_widget_id = vw.id AND vs.dismissed = 1) AS dismissals,
+                    (SELECT ROUND(AVG(vs.watch_duration_ms)) FROM widget_video_sessions vs WHERE vs.created_at >= CURRENT_DATE - INTERVAL ' . $days . ' DAY AND vs.video_widget_id = vw.id) AS avg_watch_ms
              FROM widget_video_widgets vw
              INNER JOIN widget_media_assets ma ON ma.id = vw.media_id
              WHERE vw.application_id = ?

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Plan;
+
 use App\EventAction;
 use App\EventLandPosition;
 use App\Database;
@@ -54,11 +56,21 @@ final class WidgetController
 
         $apiBase = $this->appUrl;
         $appId = (int) $appRow['application_id'];
+        $pdo = $this->db->pdo();
+        $uid = Plan::owner($pdo, $appId);
+        $state = Plan::snapshot($pdo, $uid, Plan::forUser($pdo, $uid), $appId);
+        if (!in_array($appId, $state['active']['sites'], true)) {
+            return Response::text('/* Widget paused */', 200, [
+                'Content-Type' => 'application/javascript; charset=utf-8',
+                'Cache-Control' => 'no-store',
+            ]);
+        }
+        $fairyIds = implode(',', $state['active']['fairies']) ?: '0';
         $chk = $this->db->pdo()->prepare(
             'SELECT 1 FROM widget_fairies f
              INNER JOIN fairy_events fe ON fe.fairy_id = f.id
              INNER JOIN widget_events we ON we.id = fe.widget_event_id AND we.event_key = ?
-             WHERE f.application_id = ? LIMIT 1',
+             WHERE f.application_id = ? AND f.id IN (' . $fairyIds . ') LIMIT 1',
         );
         $chk->execute([self::STANDARD_EVENT_KEY, $appId]);
         $autoStandardWelcome = (bool) $chk->fetchColumn();
@@ -464,6 +476,12 @@ final class WidgetController
         $widgetEventId = (int) $ev['id'];
         $landPosition = EventLandPosition::fromDbRow($ev);
         $type = EventAction::typeCodeFromRow($ev);
+        $uid = Plan::owner($pdo, $appId);
+        $plan = Plan::forUser($pdo, $uid);
+        $state = Plan::snapshot($pdo, $uid, $plan, $appId);
+        if (!in_array($widgetEventId, $state['active']['events'], true)) {
+            return Plan::denied('Показ приостановлен на текущем тарифе');
+        }
         $content = $this->loadContentForEvent($pdo, $appId, $type, $ev);
         if ($content === null) {
             $this->insertFailure(
@@ -495,7 +513,7 @@ final class WidgetController
         );
         $cst->execute([$widgetEventId, $appId]);
         /** @var list<int|string> $fairyIds */
-        $fairyIds = $cst->fetchAll(PDO::FETCH_COLUMN);
+        $fairyIds = array_values(array_intersect($cst->fetchAll(PDO::FETCH_COLUMN), $state['active']['fairies']));
         if ($fairyIds === []) {
             $this->insertFailure(
                 $pdo,
@@ -595,7 +613,7 @@ final class WidgetController
                         'execution_id' => $execId,
                         'position' => $landPosition,
                         'fairy' => $appearance,
-                        'action' => $action,
+                        'action' => $action + ['branding' => $plan === 'free'],
                     ]);
                 }
                 $pdo->query('SELECT RELEASE_LOCK(' . $pdo->quote($lockName) . ')');

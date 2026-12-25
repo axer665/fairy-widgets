@@ -175,6 +175,12 @@
     var ctx = createFairyHost(layers);
     var bubble = document.createElement("div");
     bubble.textContent = phrase;
+    if (action.branding) {
+      var credit = document.createElement("small");
+      credit.textContent = "✦ MyLittleFairy";
+      credit.style.cssText = "display:block;margin-top:5px;color:#664491;font-size:11px";
+      bubble.appendChild(credit);
+    }
     bubble.style.cssText =
       "position:absolute;right:30px;bottom:130px;max-width:200px;padding:8px 10px;" +
       "background:#fff;color:#111;border-radius:10px;font:13px/1.35 system-ui,sans-serif;" +

@@ -45,7 +45,8 @@ try {
     $perfect = ['body_key' => 'perfect-4', 'wings_key' => 'perfect-6'];
     checkResponse($ctrl->create($request($app[1], $perfect)), 403);
     $id = checkResponse($ctrl->create($request($app[1], $normal)), 201)['id'];
-    checkResponse($ctrl->create($request($app[2], $normal)), 409);
+    checkResponse($ctrl->create($request($app[1], $normal)), 409);
+    checkResponse($ctrl->create($request($app[2], $normal)), 403);
     checkResponse($ctrl->update($request($id, $perfect)), 403);
     checkResponse($ctrl->update($request($id, ['body_key' => 'normal-8'] + $normal)), 422);
     $look = ['body_key' => 'normal-2', 'wings_key' => 'normal-10'];
@@ -57,7 +58,7 @@ try {
         'token' => $token[1], 'event_key' => '_standard', 'session_key' => bin2hex(random_bytes(10)),
     ])));
     if ($event['fairy'] !== $look) throw new RuntimeException('Wrong appearance in widget');
-    $pdo->prepare("UPDATE users SET fairy_plan = 'paid' WHERE id = ?")->execute([$uid]);
+    $pdo->prepare("UPDATE users SET fairy_plan = 'magic' WHERE id = ?")->execute([$uid]);
     checkResponse($ctrl->create($request($app[2], ['body_key' => 'normal-1'] + $perfect)), 422);
     checkResponse($ctrl->create($request($app[2], $perfect)), 201);
     checkResponse($ctrl->update($request($id, ['wings_key' => 'normal-1'] + $perfect)));

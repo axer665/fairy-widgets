@@ -1,13 +1,10 @@
-import { useStore } from "vuex";
-
 export function useApi() {
   const config = useRuntimeConfig();
   const base = (config.public.apiBase as string) || "";
-  // useStore() только здесь: при вызове useApi() из setup. Внутри async submit() inject уже недоступен.
-  const store = useStore();
+  const { $store: store } = useNuxtApp();
 
-  async function api<T>(path: string, opts: Record<string, unknown> = {}): Promise<T> {
-    const token = store.state.token as string | null;
+  function api<T = unknown>(path: string, opts: Record<string, unknown> = {}) {
+    const token = store.state.token;
     const headers: Record<string, string> = {
       ...(opts.headers as Record<string, string> | undefined),
     };
@@ -25,7 +22,7 @@ export function useApi() {
     ) {
       headers["Content-Type"] = "application/json";
     }
-    return await $fetch<T>(`${base}${path}`, {
+    return $fetch<T>(`${base}${path}`, {
       ...opts,
       headers,
     });

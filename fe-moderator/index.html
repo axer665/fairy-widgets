@@ -27,7 +27,28 @@
       </section>
 
       <section id="list-section" class="panel" hidden>
-        <h2>Заявки</h2>
+        <h2>Заявки на смену тарифа <span id="request-count"></span></h2>
+        <div class="actions"><button type="button" id="refresh-requests">Обновить список</button>
+          <span id="request-status" role="status"></span>
+        </div>
+        <ul class="list" id="plan-requests"></ul>
+        <h2>Тарифы клиентов</h2>
+        <p>Лимиты фей, виджетов и событий действуют отдельно на каждом сайте. При снижении лимитов лишние элементы приостановятся без удаления.</p>
+        <p>Платный тариф действует до конца выбранного дня по Москве. Затем автоматически включится Free. Чтобы продлить тариф, выберите клиента и измените дату.</p>
+        <form id="plans">
+          <label>Клиент<select id="client" required></select></label>
+          <label>Тариф<select id="plan">
+            <option value="free">Free · 1 сайт, 1 фея</option>
+            <option value="magic">Magic · 3 сайта по 5 фей (до 15)</option>
+            <option value="business">Business · 10 сайтов по 20 фей (до 200)</option>
+          </select></label>
+          <label id="until-label" hidden>До какого числа включительно (МСК)
+            <input id="plan-until" type="date" disabled>
+          </label>
+          <button type="submit" disabled>Сохранить тариф</button>
+          <span id="plan-status" role="status"></span>
+        </form>
+        <h2>Заявки на подключение сайтов</h2>
         <ul id="applications" class="list"></ul>
       </section>
     </div>

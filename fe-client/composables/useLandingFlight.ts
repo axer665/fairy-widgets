@@ -141,7 +141,9 @@ export function useLandingFlight(stage: Ref<HTMLElement | undefined>, flight: Re
     const y = mix(a.y, b.y, progress) - window.scrollY - arc * Math.min(innerHeight * .11, 96);
     const pad = size / 2;
     const left = clamp(x, pad, innerWidth - pad) - origin.x;
-    const top = mix(y, clamp(y, pad, innerHeight - pad), first ? shrink : 1);
+    // On long pricing cards let the fairy scroll away with its marker instead of covering text.
+    const pricing = (a.marker ?? b.marker)?.closest("#plans") || b.marker?.closest("#plans");
+    const top = pricing ? y : mix(y, clamp(y, pad, innerHeight - pad), first ? shrink : 1);
     const destination = goal === a.scroll ? a : b;
     const landing = Math.abs(goal - current) < 14;
     const visibleY = destination.y - scroll;

@@ -321,6 +321,14 @@ final class WidgetEventController
     private function ensureStandardWelcomeEvent(int $applicationId): void
     {
         $pdo = $this->db->pdo();
+        // Keep the selected welcome widget and its quota exemption across reloads.
+        $existing = $pdo->prepare(
+            'SELECT text_widget_id FROM widget_events WHERE application_id = ? AND event_key = ?',
+        );
+        $existing->execute([$applicationId, '_standard']);
+        if ((int)$existing->fetchColumn() > 0) {
+            return;
+        }
         $twSt = $pdo->prepare(
             'SELECT id FROM widget_text_widgets WHERE application_id = ? AND name = ? LIMIT 1',
         );
