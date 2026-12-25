@@ -803,7 +803,7 @@ async function copyCode(a:AppRow) {
 
 function logout() {
   store.commit("logout");
-  return navigateTo("/login");
+  return navigateTo("/", { replace: true });
 }
 
 function appTab(appId: number): AppTabId {

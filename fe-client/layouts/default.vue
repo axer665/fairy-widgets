@@ -4,8 +4,8 @@
       <NuxtLink to="/" class="logo">Кабинет</NuxtLink>
       <ClientOnly>
         <nav>
-          <NuxtLink v-if="!token" to="/login">Вход</NuxtLink>
-          <NuxtLink v-if="!token" to="/register">Регистрация</NuxtLink>
+          <NuxtLink v-if="!token" to="/?auth=login">Вход</NuxtLink>
+          <NuxtLink v-if="!token" to="/?auth=register">Регистрация</NuxtLink>
           <NuxtLink v-if="token" to="/cabinet">Заявки</NuxtLink>
           <button v-if="token" type="button" class="linkish" @click="logout">Выход</button>
         </nav>
@@ -29,7 +29,7 @@ const token = computed(() => store.state.token as string | null);
 
 function logout() {
   store.commit("logout");
-  navigateTo("/login");
+  navigateTo("/", { replace: true });
 }
 </script>
 

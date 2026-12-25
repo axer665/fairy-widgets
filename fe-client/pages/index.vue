@@ -27,7 +27,23 @@ useHead({
   }],
 });
 const { $store: store } = useNuxtApp();
-const loggedIn = computed(() => Boolean(store.state.token));
+const route = useRoute();
+const router = useRouter();
+const mounted = ref(false);
+const loggedIn = computed(() => mounted.value && Boolean(store.state.token));
+const authMode = ref<"login" | "register" | null>(null);
+
+function openRequestedDialog() {
+  const { auth, ...query } = route.query;
+  if (auth !== "login" && auth !== "register") return;
+  if (!loggedIn.value) authMode.value = auth;
+  void router.replace({ path: "/", query, hash: route.hash });
+}
+onMounted(() => {
+  mounted.value = true;
+  openRequestedDialog();
+});
+watch(() => route.query.auth, openRequestedDialog);
 const faces = ["Слива","Изумруд","Киноварь","Индиго","Бирюза","Оникс","Рубин","Аметист","Малахит","Гранат","Сапфир"];
 const wings = ["Сирень","Сумерки","Нефрит","Ваниль","Янтарь","Коралл","Фиалка","Роза","Солнце","Лагуна","Мята","Лаванда","Персик","Полночь","Жемчуг","Кристалл","Золото","Аврора","Патина","Лёд"];
 const face = ref(9);
@@ -112,22 +128,17 @@ function choose(type: string, id: number) {
         <a href="#setup">Подключение</a>
         <a href="#faq">Вопросы</a>
       </nav>
-      <ClientOnly>
-        <NuxtLink class="login" :to="loggedIn ? '/cabinet' : '/login'">{{ loggedIn ? 'Мои заявки' : 'Войти' }}</NuxtLink>
-      </ClientOnly>
+      <NuxtLink v-if="loggedIn" class="login" to="/cabinet">Кабинет</NuxtLink>
+      <button v-else type="button" class="login" aria-haspopup="dialog" @click="authMode = 'login'">Войти</button>
     </header>
-    <LandingDetails>
+    <LandingDetails :logged-in="loggedIn" @register="authMode = 'register'">
     <div class="hero" @pointermove="moveAway" @pointerleave="resetPosition" @pointercancel="resetPosition">
       <div class="copy">
         <h1>Добавьте <em>магии</em><br />своему бизнесу</h1>
         <p>Проводите опросы на сайте, рассказывайте об акциях и показывайте видео. Узнавайте, что действительно интересует ваших посетителей.</p>
         <div class="actions">
-        <ClientOnly>
-          <NuxtLink class="start" :to="loggedIn ? '/cabinet' : '/register'">
-            {{ loggedIn ? "В личный кабинет" : "Начать бесплатно" }} <span aria-hidden="true">→</span>
-          </NuxtLink>
-          <template #fallback><NuxtLink class="start" to="/register">Начать бесплатно →</NuxtLink></template>
-        </ClientOnly>
+        <NuxtLink v-if="loggedIn" class="start" to="/cabinet">В личный кабинет <span aria-hidden="true">→</span></NuxtLink>
+        <button v-else type="button" class="start" aria-haspopup="dialog" @click="authMode = 'register'">Начать бесплатно <span aria-hidden="true">→</span></button>
         <a href="#attention" class="try">Узнать больше ↓</a>
         </div>
       </div>
@@ -161,6 +172,7 @@ function choose(type: string, id: number) {
       </section>
     </div>
     </LandingDetails>
+    <AuthDialog v-if="authMode" :initial-mode="authMode" @close="authMode = null" />
   </div>
 </template>
 

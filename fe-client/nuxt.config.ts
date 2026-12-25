@@ -13,6 +13,21 @@ const devOriginUrl = (() => {
 
 export default defineNuxtConfig({
   ssr: true,
+  app: {
+    head: {
+      link: [
+        { rel: "icon", href: "/favicon.ico", sizes: "16x16 32x32 48x48" },
+        { rel: "icon", href: "/favicon.svg", type: "image/svg+xml", sizes: "any" },
+        { rel: "apple-touch-icon", href: "/apple-touch-icon.png", sizes: "180x180" },
+      ],
+    },
+  },
+  // The cabinet's auth middleware reads localStorage before choosing the initial page.
+  routeRules: {
+    "/cabinet": { ssr: false },
+    "/login": { redirect: "/?auth=login" },
+    "/register": { redirect: "/?auth=register" },
+  },
   /** Разрешённые значения quality для <NuxtImg> / IPX (см. предупреждение в dev). */
   images: {
     qualities: [75, 88],

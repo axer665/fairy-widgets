@@ -4,6 +4,6 @@ export default defineNuxtRouteMiddleware(() => {
   }
   const token = localStorage.getItem("auth_token");
   if (!token) {
-    return navigateTo("/login");
+    return navigateTo("/?auth=login", { replace: true });
   }
 });

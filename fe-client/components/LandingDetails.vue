@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { ref } from "vue";
 
-const { $store: store } = useNuxtApp();
-const loggedIn = computed(() => Boolean(store.state.token));
+defineProps<{ loggedIn: boolean }>();
+defineEmits<{ register: [] }>();
 const series = [
   { label: "Показы", data: [96,142,123,176,203,281,219] },
   { label: "Досмотры", data: [35,59,48,80,104,121,108] },
@@ -91,10 +91,8 @@ const questions = [
     <footer class="details">
       <div class="stop end-stop" data-flight><span>Готовы? Давайте познакомимся с вашими гостями!</span></div>
       <h2>Познакомьте гостей <em>с феей</em></h2>
-      <ClientOnly>
-        <NuxtLink class="pill" :to="loggedIn ? '/cabinet' : '/register'">{{ loggedIn ? "В личный кабинет" : "Начать бесплатно" }} →</NuxtLink>
-        <template #fallback><NuxtLink class="pill" to="/register">Начать бесплатно →</NuxtLink></template>
-      </ClientOnly>
+      <NuxtLink v-if="loggedIn" class="pill" to="/cabinet">В личный кабинет →</NuxtLink>
+      <button v-else type="button" class="pill" aria-haspopup="dialog" @click="$emit('register')">Начать бесплатно <span aria-hidden="true">→</span></button>
       <a href="#top">Наверх ↑</a>
     </footer>
 </template>

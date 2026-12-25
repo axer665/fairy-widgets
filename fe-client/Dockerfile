@@ -1,5 +1,7 @@
-FROM node:22-bookworm-slim AS build
+FROM node:22-bookworm-slim AS development
 WORKDIR /app
+
+FROM development AS build
 COPY package.json package-lock.json .npmrc ./
 RUN npm install
 COPY . .

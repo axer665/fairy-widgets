@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 52 52">
+  <defs>
+    <linearGradient id="night" x2="0.8" y2="1">
+      <stop stop-color="#562c89"/>
+      <stop offset="1" stop-color="#170c33"/>
+    </linearGradient>
+    <linearGradient id="silk" x2="0" y2="1">
+      <stop stop-color="#ffe4ff"/>
+      <stop offset="1" stop-color="#c493ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="52" height="52" rx="13" fill="url(#night)"/>
+  <g transform="translate(4 7)" fill="url(#silk)">
+    <path id="wing" d="M21 21C18 8 4 2 2 6S4 22 17 22C4 21 5 35 13 34Q21 34 21 21Z"/>
+    <use href="#wing" transform="translate(44) scale(-1 1)"/>
+  </g>
+  <path fill="#fff1bc" d="M26 5Q27 11 31 12Q27 13 26 19Q25 13 21 12Q25 11 26 5"/>
+</svg>
